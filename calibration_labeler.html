@@ -7,82 +7,62 @@
   <style>
     :root { color-scheme:light; --ink:#172033; --muted:#64748b; --line:#dbe3ec; --blue:#2563eb; --green:#15803d; --red:#b91c1c; }
     * { box-sizing:border-box; }
-    body { margin:0; background:#f1f5f9; color:var(--ink); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
-    button { font:inherit; cursor:pointer; }
-    button:disabled { opacity:.5; cursor:not-allowed; }
-    .topbar { position:sticky; top:0; z-index:3; display:flex; align-items:center; gap:18px; padding:12px 18px; background:white; border-bottom:1px solid var(--line); box-shadow:0 2px 8px #0f172a0a; }
-    .brand { min-width:250px; }
-    h1 { margin:0; font-size:18px; }
-    .subtitle { margin-top:3px; color:var(--muted); font-size:12px; }
-    .summary { flex:1; min-width:120px; color:#334155; font-size:13px; }
-    .actions { display:flex; align-items:center; gap:8px; }
-    .primary,.secondary { min-height:36px; padding:7px 12px; border:1px solid var(--line); border-radius:8px; background:white; color:#334155; font-weight:650; }
+    html,body { height:100%; overflow:hidden; }
+    body { margin:0; display:grid; grid-template-rows:auto minmax(0,1fr); background:#f1f5f9; color:var(--ink); font:12px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    button { font:inherit; cursor:pointer; } button:disabled { opacity:.45; cursor:not-allowed; }
+    a.primary { display:inline-flex; align-items:center; text-decoration:none; }
+    .topbar { display:flex; align-items:center; gap:14px; min-width:0; padding:8px 12px; background:white; border-bottom:1px solid var(--line); }
+    .brand { flex:none; } h1 { margin:0; font-size:15px; } .subtitle { display:none; }
+    .summary { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:11px; }
+    .actions { display:flex; align-items:center; gap:6px; flex:none; }
+    .primary,.secondary { padding:5px 9px; border:1px solid var(--line); border-radius:6px; background:white; color:#334155; font-weight:600; }
     .primary { border-color:var(--blue); background:var(--blue); color:white; }
-    .layout { display:grid; grid-template-columns:250px minmax(350px,1fr) 310px; gap:12px; padding:12px; height:calc(100vh - 67px); min-height:500px; }
-    .panel { min-height:0; overflow:hidden; border:1px solid var(--line); border-radius:12px; background:white; }
-    .photo-nav,.box-panel,.viewer { display:flex; flex-direction:column; }
-    .panel-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line); font-weight:700; }
+    .layout { display:grid; grid-template-columns:minmax(0,1fr) clamp(330px,31vw,430px); gap:8px; padding:8px; min-height:0; min-width:0; }
+    .panel { min-height:0; min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:8px; background:white; }
+    .box-panel,.viewer { display:flex; flex-direction:column; }
+    .panel-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 10px; border-bottom:1px solid var(--line); font-weight:700; flex:none; }
     .meta { color:var(--muted); font-size:11px; font-weight:400; }
-    .photo-list,.box-list { overflow:auto; padding:7px; }
-    .photo-item { display:grid; grid-template-columns:30px minmax(0,1fr) auto; align-items:center; gap:8px; width:100%; padding:9px; border:0; border-radius:8px; background:transparent; color:var(--ink); text-align:left; }
-    .photo-item:hover { background:#f1f5f9; }
-    .photo-item.active { outline:1px solid #bfdbfe; background:#eff6ff; }
-    .photo-num { display:grid; width:27px; height:27px; place-items:center; border-radius:50%; background:#e2e8f0; color:#475569; font-size:11px; }
-    .photo-item.active .photo-num { background:var(--blue); color:white; }
-    .photo-name { overflow:hidden; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
-    .photo-count { color:var(--muted); font-size:11px; white-space:nowrap; }
-    .viewer-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:11px 13px; border-bottom:1px solid var(--line); }
-    .viewer-title { min-width:0; }
-    .viewer-title strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .viewer-title small { color:var(--muted); }
-    .zoom-controls { display:flex; flex-shrink:0; gap:5px; }
-    .small-button { padding:5px 8px; border:1px solid var(--line); border-radius:7px; background:white; color:#334155; }
-    .image-scroller { display:flex; flex:1; align-items:center; justify-content:center; overflow:auto; padding:12px; background:#111827; overscroll-behavior:contain; }
-    .image-scroller.zoomed { display:block; }
-    .image-scroller.pan-ready { cursor:grab; }
-    .image-scroller.panning { cursor:grabbing; }
+    .viewer-head { display:flex; align-items:center; gap:8px; padding:7px 9px; border-bottom:1px solid var(--line); flex:none; }
+    .photo-controls,.zoom-controls { display:flex; flex-shrink:0; align-items:center; gap:5px; }
+    .photo-index { color:var(--muted); min-width:38px; text-align:center; font-variant-numeric:tabular-nums; }
+    .viewer-title { flex:1; min-width:0; }
+    .viewer-title strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+    .viewer-title small { color:var(--muted); font-size:10px; }
+    .small-button { padding:4px 7px; border:1px solid var(--line); border-radius:5px; background:white; color:#334155; }
+    .image-scroller { display:flex; flex:1; min-height:0; align-items:center; justify-content:center; overflow:hidden; padding:6px; background:#111827; overscroll-behavior:contain; }
+    .image-scroller.zoomed { display:block; overflow:auto; }
+    .image-scroller.pan-ready { cursor:grab; } .image-scroller.panning { cursor:grabbing; }
     .image-wrap { position:relative; flex:none; line-height:0; }
     #preview { display:block; width:100%; height:100%; user-select:none; -webkit-user-drag:none; }
     #overlay { position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:crosshair; }
-    .caption { padding:8px 12px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; }
-    .detect-toolbar { padding:10px; border-bottom:1px solid var(--line); }
-    .detect-toolbar .primary { width:100%; margin-bottom:7px; }
-    .corner-legend { display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:7px; color:var(--muted); font-size:11px; }
+    .caption { padding:5px 9px; border-top:1px solid var(--line); color:var(--muted); font-size:10px; flex:none; }
+    .detect-toolbar { padding:7px 9px; border-bottom:1px solid var(--line); flex:none; }
+    .detect-toolbar .primary { margin-bottom:5px; }
+    .corner-legend { display:flex; flex-wrap:wrap; gap:3px 10px; margin:4px 0; color:var(--muted); font-size:10px; }
     .corner-legend span { display:inline-flex; align-items:center; gap:4px; }
-    .legend-swatch { width:11px; height:11px; border:2px solid; border-radius:3px; }
-    .legend-swatch.missing { border-color:#dc2626; background:#fee2e2; }
-    .legend-swatch.available { border-color:#22c55e; background:#dcfce7; }
-    .box-list { flex:1; }
-    .box-card { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
-    .box-card.active { border-color:#60a5fa; background:#eff6ff; }
-    .box-card.no-corners { border-color:#fca5a5; background:#fff7f7; }
-    .box-card.no-corners.active { border-color:#dc2626; background:#fef2f2; }
-    .box-card.pending { border-style:dashed; border-color:#7dd3fc; }
-    .box-label { min-width:0; }
-    .box-detail { display:block; margin-top:3px; color:var(--muted); font-size:11px; }
-    .result-status { display:inline-flex; align-items:center; gap:5px; margin-left:7px; padding:2px 7px; border-radius:999px; background:#ecfdf5; color:#15803d; font-size:11px; font-weight:700; white-space:nowrap; }
-    .result-status[data-state="pending"] { background:#e0f2fe; color:#0369a1; }
-    .result-status[data-state="review"] { background:#fff7ed; color:#c2410c; }
-    .result-status[data-state="missing"] { background:#fee2e2; color:#b91c1c; }
-    .result-status[data-state="incomplete"] { background:#fef3c7; color:#92400e; }
-    .result-status[data-state="manual"] { background:#f1f5f9; color:#475569; }
-    .result-status[data-state="processing"] { background:#fef3c7; color:#92400e; }
-    .box-card.processing { border-color:#f59e0b; background:#fffbeb; box-shadow:0 0 0 2px #f59e0b33; }
-    .box-card.processing.active { border-color:#d97706; background:#fef3c7; }
-    .processing-status { display:inline-flex; align-items:center; gap:5px; color:#b45309; font-weight:700; white-space:nowrap; }
-    .processing-spinner { width:12px; height:12px; border:2px solid #fcd34d; border-top-color:#b45309; border-radius:50%; animation:spin .8s linear infinite; }
+    .legend-swatch { width:9px; height:9px; border:2px solid; border-radius:2px; }
+    .legend-swatch.missing { border-color:#dc2626; background:#fee2e2; } .legend-swatch.available { border-color:#22c55e; background:#dcfce7; }
+    .box-list { flex:1; min-height:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:30px; align-content:start; gap:4px; padding:7px; overflow:hidden; }
+    .box-card { display:flex; align-items:center; justify-content:space-between; min-height:0; gap:4px; padding:3px 6px; border:1px solid var(--line); border-radius:5px; cursor:pointer; overflow:hidden; }
+    .box-card.active { border-color:#60a5fa; background:#eff6ff; } .box-card.no-corners { border-color:#fca5a5; background:#fff7f7; }
+    .box-card.no-corners.active { border-color:#dc2626; background:#fef2f2; } .box-card.pending { border-style:dashed; border-color:#7dd3fc; }
+    .box-number { font-weight:700; color:#334155; min-width:23px; } .box-detail { color:var(--muted); font-size:10px; white-space:nowrap; }
+    .result-status { display:inline-flex; align-items:center; gap:3px; padding:1px 4px; border-radius:4px; background:#ecfdf5; color:#15803d; font-size:10px; white-space:nowrap; }
+    .result-status[data-state="pending"] { background:#e0f2fe; color:#0369a1; } .result-status[data-state="review"] { background:#fff7ed; color:#c2410c; }
+    .result-status[data-state="missing"] { background:#fee2e2; color:#b91c1c; } .result-status[data-state="incomplete"] { background:#fef3c7; color:#92400e; }
+    .result-status[data-state="manual"] { background:#f1f5f9; color:#475569; } .result-status[data-state="processing"] { background:#fef3c7; color:#92400e; }
+    .box-card.processing { border-color:#f59e0b; background:#fffbeb; } .box-card.processing.active { border-color:#d97706; background:#fef3c7; }
+    .processing-spinner { width:10px; height:10px; border:2px solid #fcd34d; border-top-color:#b45309; border-radius:50%; animation:spin .8s linear infinite; }
     @keyframes spin { to { transform:rotate(360deg); } }
-    .box-actions { display:flex; flex-shrink:0; align-items:center; gap:8px; }
-    .box-card button { border:0; background:transparent; color:var(--red); font-size:12px; }
-    .box-card button.refine { color:#1d4ed8; }
-    .box-card button.accept { color:#0369a1; }
-    .box-card button.dismiss { color:#64748b; }
-    .box-card button:disabled { cursor:not-allowed; opacity:.5; }
-    .empty { margin:auto; padding:24px; color:#94a3b8; text-align:center; }
-    .toast { position:fixed; bottom:16px; left:50%; z-index:5; transform:translateX(-50%); padding:9px 13px; border-radius:8px; background:#166534; color:white; box-shadow:0 5px 18px #0f172a33; opacity:0; pointer-events:none; transition:opacity .2s; }
+    .selection-panel { flex:none; padding:8px 10px; border-top:1px solid var(--line); background:#f8fafc; }
+    #selectionTitle { font-weight:700; margin-bottom:3px; } #selectionDetail { min-height:15px; margin-bottom:6px; }
+    .selection-actions { display:flex; gap:6px; }
+    .danger { color:var(--red); } .empty { margin:auto; padding:16px; color:#94a3b8; text-align:center; grid-column:1/-1; }
+    .toast { position:fixed; bottom:12px; left:50%; z-index:5; transform:translateX(-50%); max-width:90vw; padding:8px 12px; border-radius:6px; background:#166534; color:white; box-shadow:0 5px 18px #0f172a33; opacity:0; pointer-events:none; transition:opacity .2s; }
     .toast.show { opacity:1; }
-    @media (max-width:1050px) { .layout { grid-template-columns:190px minmax(300px,1fr); height:auto; min-height:calc(100vh - 67px); } .box-panel { grid-column:1/-1; max-height:330px; } .box-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:6px; } .box-card { margin:0; } }
-    @media (max-width:650px) { .topbar { flex-wrap:wrap; gap:8px 12px; } .brand { min-width:0; } .summary { order:3; flex-basis:100%; } .actions { margin-left:auto; } .layout { display:flex; flex-direction:column; height:auto; min-height:calc(100vh - 100px); padding:8px; gap:8px; } .photo-nav { max-height:170px; } .photo-list { display:flex; gap:4px; overflow:auto; } .photo-item { min-width:190px; } .viewer { min-height:52vh; } .box-panel { max-height:none; } }
+    @media (max-width:1000px) { .summary { display:none; } .topbar { justify-content:space-between; } .layout { grid-template-columns:minmax(0,1fr) 330px; } .viewer-head { flex-wrap:wrap; } .viewer-title { order:3; flex-basis:100%; } .zoom-controls { margin-left:auto; } }
+    @media (max-width:700px) { .layout { grid-template-columns:minmax(0,1fr) minmax(220px,42%); gap:4px; padding:4px; } .brand h1 { font-size:12px; } .actions { gap:3px; } .primary,.secondary { padding:4px 5px; font-size:10px; } .box-list { gap:2px; padding:4px; } .box-card { padding:2px 3px; gap:2px; } .box-detail { display:none; } .detect-toolbar { padding:5px; } .corner-legend { display:none; } .selection-panel { padding:6px; } }
+    @media (max-height:650px) { .detect-toolbar { padding:5px 9px; } .corner-legend { display:none; } .selection-panel { padding:5px 9px; } .panel-heading { padding:6px 9px; } }
   </style>
 </head>
 <body>
@@ -93,15 +73,13 @@
       <label class="secondary" for="uploadInput">上传图片</label>
       <input id="uploadInput" type="file" accept="image/*" multiple hidden>
       <button class="secondary" id="exportButton" type="button">导出框选 JSON</button>
+      <a class="primary" id="calibrationLink" href="/calibration">第二步：相机标定 →</a>
     </div>
   </header>
   <main class="layout">
-    <aside class="panel photo-nav">
-      <div class="panel-heading"><span>照片</span><span id="imageCount" class="meta">0 张</span></div>
-      <div class="photo-list" id="photoList"><div class="empty">正在读取图片…</div></div>
-    </aside>
     <section class="panel viewer">
       <div class="viewer-head">
+        <div class="photo-controls"><button class="small-button" id="previousPhoto" type="button" title="上一张照片（←）">←</button><span class="photo-index" id="photoIndex">0 / 0</span><button class="small-button" id="nextPhoto" type="button" title="下一张照片（→）">→</button></div>
         <div class="viewer-title"><strong id="currentName">等待图片</strong><small id="currentSummary"></small></div>
         <div class="zoom-controls">
           <button class="small-button" id="zoomOut" type="button" title="缩小">−</button>
@@ -109,11 +87,11 @@
           <button class="small-button" id="zoomIn" type="button" title="放大">+</button>
         </div>
       </div>
-      <div class="image-scroller" id="imageScroller"><div class="empty">从左侧选择一张照片</div></div>
+      <div class="image-scroller" id="imageScroller"><div class="empty">正在读取照片…</div></div>
       <div class="caption" id="caption">滚轮缩放；按住空格并拖动平移；左键拖动可手动补框。</div>
     </section>
     <aside class="panel box-panel">
-      <div class="panel-heading"><span>棋盘格结果</span><span id="boxCount" class="meta">0 块</span></div>
+      <div class="panel-heading"><span>本图全部棋盘</span><span id="boxCount" class="meta">0 块</span></div>
       <div class="detect-toolbar">
         <button class="primary" id="detectButton" type="button">自动检测本图</button>
         <div id="detectionStatus" class="meta" role="status" aria-live="polite">检测结果会显示在下方列表</div>
@@ -121,6 +99,7 @@
         <div id="cornerSummary" class="meta" aria-live="polite"></div>
       </div>
       <div class="box-list" id="boxList"><div class="empty">点击“自动检测本图”，或拖动鼠标补框</div></div>
+      <div class="selection-panel"><div id="selectionTitle">点击棋盘编号查看</div><div class="meta" id="selectionDetail">图片与右侧编号一一对应</div><div class="selection-actions"><button class="secondary" id="refineSelected" disabled>重新贴合</button><button class="secondary danger" id="removeSelected" disabled>删除</button><button class="secondary" id="acceptSelected" hidden>保留</button><button class="secondary" id="dismissSelected" hidden>忽略</button></div></div>
     </aside>
   </main>
   <div class="toast" id="toast"></div>
@@ -201,91 +180,79 @@
       const withCorners = allBoxes.filter(hasCornerPairs).length;
       const withoutCorners = count - withCorners;
       const saving = state.savingNames.size > 0;
-      $("summary").textContent = "生产项目/data · " + state.images.length + " 张照片 · 已保存 " + count + " 个棋盘框 · " + (saving ? "正在保存…" : state.dirtyNames.size ? "等待保存" : "已保存");
-      $("imageCount").textContent = state.images.length + " 张";
+      $("summary").textContent = state.images.length + " 张照片 · " + count + " 块棋盘 · " + (saving ? "正在保存…" : state.dirtyNames.size ? "等待保存" : "已保存");
       $("boxCount").textContent = resultEntries().length + " 块";
-      $("cornerSummary").textContent = "全部照片：红框 " + withoutCorners + " 块无角点数据 · 有角点 " + withCorners + " 块";
+      $("cornerSummary").textContent = "全项目：有角点 " + withCorners + " 块 · 无角点 " + withoutCorners + " 块";
       const currentImage = image();
       $("detectButton").disabled = !currentImage || !state.naturalWidth || busy();
       $("detectButton").textContent = state.detecting ? "正在检测…" : "自动检测本图";
       $("detectButton").setAttribute("aria-busy", String(Boolean(state.detecting)));
       $("uploadInput").disabled = busy();
+      $("calibrationLink").setAttribute("aria-disabled", String(busy()));
       const info = currentImage ? state.detectionInfo[currentImage.name] : null;
       $("detectionStatus").textContent = state.detecting === currentImage?.name
         ? "正在扫描整张照片、定位棋盘角点…"
         : info ? "本次检测 " + info.count + " 块 · 不完整 " + info.partial + " 块 · " + info.seconds + " 秒" + (info.limited ? " · 候选过多，已限制搜索范围" : "")
         : "检测结果会显示在下方列表";
       $("currentSummary").textContent = resultEntries().length + " 个棋盘格结果";
-      $("caption").textContent = "滚轮缩放；按住空格并拖动平移；左键拖动可手动补框。";
+      $("caption").textContent = "点击棋盘选择 · 滚轮缩放 · 空格拖动平移 · 拖框补选";
     }
 
     function renderPhotoList() {
-      const list = $("photoList");
-      list.innerHTML = "";
-      if (!state.images.length) {
-        list.innerHTML = '<div class="empty">本目录没有找到图片</div>';
-        return;
-      }
-      state.images.forEach((item, index) => {
-        const button = document.createElement("button");
-        button.className = "photo-item" + (index === state.current ? " active" : "");
-        button.type = "button";
-        button.title = item.name;
-        button.innerHTML = '<span class="photo-num">' + String(index + 1).padStart(2, "0") + '</span><span class="photo-name">' + esc(item.name) + '</span><span class="photo-count">' + (state.boxes[item.name] || []).length + '框</span>';
-        button.addEventListener("click", () => selectImage(index));
-        list.append(button);
-      });
+      $("photoIndex").textContent = (state.current >= 0 ? state.current + 1 : 0) + " / " + state.images.length;
+      $("previousPhoto").disabled = state.current <= 0;
+      $("nextPhoto").disabled = state.current < 0 || state.current >= state.images.length - 1;
+      $("currentName").title = image()?.name || "";
+    }
+
+    function fitBoardList() {
+      const list = $("boxList");
+      const rows = Math.max(1, Math.ceil(resultEntries().length / 2));
+      const style = getComputedStyle(list);
+      const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const gap = parseFloat(style.rowGap) || 0;
+      list.style.gridAutoRows = Math.max(12, Math.min(30, (list.clientHeight - padding - gap * (rows - 1)) / rows)) + "px";
     }
 
     function renderBoxes() {
-      const list = $("boxList");
+      const list = $("boxList"), entries = resultEntries();
       list.innerHTML = "";
-      const entries = resultEntries();
-      if (!entries.length) {
-        list.innerHTML = '<div class="empty">点击“自动检测本图”，或拖动鼠标补框</div>';
-      } else {
-        entries.forEach((entry, displayIndex) => {
-          const { box, saved, index } = entry;
-          const item = document.createElement("div");
-          const missingCorners = !hasCornerPairs(box);
-          const processing = saved && isRefiningBox(image()?.name, box);
-          const selected = saved ? index === state.selected : index === state.proposalSelected;
-          const [stateName, stateLabel] = resultStatus(box, saved, processing);
-          const detail = missingCorners ? "仅区域框选 · 无角点和网格坐标" : box.corners.length + " 个角点" + (box.detected_squares ? " · 棋盘 " + box.detected_squares[0] + "×" + box.detected_squares[1] + " 格" : "");
-          item.className = "box-card" + (selected ? " active" : "") + (!saved ? " pending" : "") + (processing ? " processing" : "") + (missingCorners ? " no-corners" : "");
-          const actions = saved
-            ? '<button class="refine" type="button" aria-label="重新贴合此框">重新贴合</button><button class="remove" type="button" aria-label="删除此框">删除</button>'
-            : '<button class="accept" type="button" aria-label="保留此检测结果">保留</button><button class="dismiss" type="button" aria-label="忽略此检测结果">忽略</button>';
-          item.innerHTML = '<span class="box-label"><strong>棋盘格 ' + String(displayIndex + 1).padStart(2, "0") + '</strong><span class="result-status" data-state="' + stateName + '">' + (processing ? '<span class="processing-spinner" aria-hidden="true"></span>' : '') + stateLabel + '</span>' + (detail ? '<small class="box-detail">' + detail + '</small>' : '') + '</span><div class="box-actions">' + actions + '</div>';
-          item.addEventListener("click", () => {
-            if (saved) { state.selected = index; state.proposalSelected = -1; }
-            else { state.selected = -1; state.proposalSelected = index; }
-            renderAll();
-          });
-          if (saved) {
-            item.querySelector(".refine").disabled = busy();
-            item.querySelector(".refine").addEventListener("click", (event) => {
-              event.stopPropagation(); state.selected = index; renderAll(); refineBox(index);
-            });
-            const deleteButton = item.querySelector(".remove");
-            deleteButton.disabled = processing;
-            deleteButton.title = processing ? "该框正在贴合，暂时不能删除" : "删除此框";
-            deleteButton.addEventListener("click", (event) => { event.stopPropagation(); removeBox(index); });
-          } else {
-            item.querySelector(".accept").disabled = busy();
-            item.querySelector(".accept").addEventListener("click", (event) => { event.stopPropagation(); acceptCandidate(box); });
-            item.querySelector(".dismiss").disabled = busy();
-            item.querySelector(".dismiss").addEventListener("click", (event) => {
-              event.stopPropagation();
-              state.proposals[image().name] = proposals().filter((candidate) => candidate !== box);
-              state.proposalSelected = -1; renderAll();
-            });
-          }
-          list.append(item);
-        });
-      }
-      updateSummary();
+      if (!entries.length) list.innerHTML = '<div class="empty">点击“自动检测本图”，或拖框补选</div>';
+      entries.forEach((entry, displayIndex) => {
+        const { box, saved, index } = entry;
+        const item = document.createElement("div");
+        const processing = saved && isRefiningBox(image()?.name, box);
+        const selected = saved ? index === state.selected : index === state.proposalSelected;
+        const [stateName, stateLabel] = resultStatus(box, saved, processing);
+        const label = saved ? String(index + 1).padStart(2, "0") : "A" + (entries.slice(0, displayIndex).filter(e => !e.saved).length + 1);
+        const shortStatus = {saved:"完整", incomplete:"局部", review:"复核", missing:"无角点", processing:"贴合中", pending:"待确认", manual:"待贴合"}[stateName];
+        item.className = "box-card" + (selected ? " active" : "") + (!saved ? " pending" : "") + (processing ? " processing" : "") + (!hasCornerPairs(box) ? " no-corners" : "");
+        item.tabIndex = 0; item.setAttribute("role", "button"); item.setAttribute("aria-pressed", String(selected));
+        item.title = "棋盘 " + label + " · " + (box.corners?.length || 0) + " 个角点 · " + stateLabel;
+        item.innerHTML = '<span class="box-number">' + label + '</span><span class="box-detail">' + (box.corners?.length || 0) + ' 点</span><span class="result-status" data-state="' + stateName + '">' + (processing ? '<span class="processing-spinner"></span>' : '') + shortStatus + '</span>';
+        const select = () => { state.selected = saved ? index : -1; state.proposalSelected = saved ? -1 : index; renderAll(); };
+        item.addEventListener("click", select);
+        item.addEventListener("keydown", event => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); select(); } });
+        list.append(item);
+      });
+      const selected = entries.find(entry => entry.saved ? entry.index === state.selected : entry.index === state.proposalSelected);
+      const saved = Boolean(selected?.saved), box = selected?.box;
+      $("selectionTitle").textContent = box ? "棋盘 " + (saved ? selected.index + 1 : "A" + (entries.filter(e => !e.saved).indexOf(selected) + 1)) : "点击棋盘编号查看";
+      $("selectionDetail").textContent = box ? (box.corners?.length || 0) + " 个角点" + (box.detected_squares ? " · " + box.detected_squares.join("×") + " 格" : "") + " · " + resultStatus(box, saved, saved && isRefiningBox(image()?.name, box))[1] : "图片与右侧编号一一对应";
+      $("refineSelected").hidden = $("removeSelected").hidden = Boolean(box && !saved);
+      $("acceptSelected").hidden = $("dismissSelected").hidden = !box || saved;
+      $("refineSelected").disabled = !box || busy();
+      $("removeSelected").disabled = !box || (saved && isRefiningBox(image()?.name, box));
+      $("acceptSelected").disabled = busy();
+      updateSummary(); fitBoardList();
     }
+
+    $("previousPhoto").addEventListener("click", () => { if (state.current > 0) selectImage(state.current - 1); });
+    $("nextPhoto").addEventListener("click", () => { if (state.current < state.images.length - 1) selectImage(state.current + 1); });
+    $("refineSelected").addEventListener("click", () => refineBox(state.selected));
+    $("removeSelected").addEventListener("click", () => removeBox(state.selected));
+    $("acceptSelected").addEventListener("click", () => { const candidate = proposals()[state.proposalSelected]; if (candidate) acceptCandidate(candidate); });
+    $("dismissSelected").addEventListener("click", () => { state.proposals[image().name] = proposals().filter((_, index) => index !== state.proposalSelected); state.proposalSelected = -1; renderAll(); });
 
     function renderAll() {
       renderPhotoList();
@@ -323,8 +290,8 @@
     function fitImage() {
       const scroller = $("imageScroller");
       if (!image() || !state.naturalWidth || !$("preview")) return;
-      const maxW = Math.max(100, scroller.clientWidth - 26);
-      const maxH = Math.max(100, scroller.clientHeight - 26);
+      const maxW = Math.max(1, scroller.clientWidth - 14);
+      const maxH = Math.max(1, scroller.clientHeight - 14);
       state.fitWidth = Math.min(state.naturalWidth, maxW, maxH * state.naturalWidth / state.naturalHeight);
       state.displayWidth = state.fitWidth;
       applyImageSize();
@@ -351,9 +318,9 @@
       state.displayWidth = next;
       applyImageSize();
       if (next > state.fitWidth + 1) {
-        scroller.scrollLeft = Math.max(0, 12 + imageX * next - (clientX - rect.left - scroller.clientLeft));
+        scroller.scrollLeft = Math.max(0, 6 + imageX * next - (clientX - rect.left - scroller.clientLeft));
         const nextHeight = next * state.naturalHeight / state.naturalWidth;
-        scroller.scrollTop = Math.max(0, 12 + imageY * nextHeight - (clientY - rect.top - scroller.clientTop));
+        scroller.scrollTop = Math.max(0, 6 + imageY * nextHeight - (clientY - rect.top - scroller.clientTop));
       } else {
         scroller.scrollLeft = 0;
         scroller.scrollTop = 0;
@@ -383,10 +350,16 @@
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = missingCorners ? "#b91c1c" : index === state.selected ? "#1d4ed8" : "#15803d";
-        ctx.font = "bold 14px -apple-system, BlinkMacSystemFont, sans-serif";
-        ctx.fillText(String(index + 1), points[0].x + 5, Math.max(16, points[0].y + 18));
         if (index === state.selected) drawCorners(ctx, box, rect);
+        const label = "#" + (index + 1);
+        const centerX = Math.max(16, Math.min(rect.width - 16, points.reduce((sum, point) => sum + point.x, 0) / points.length));
+        const centerY = Math.max(11, Math.min(rect.height - 11, points.reduce((sum, point) => sum + point.y, 0) / points.length));
+        ctx.font = "bold 11px -apple-system, BlinkMacSystemFont, sans-serif";
+        const labelWidth = ctx.measureText(label).width + 10;
+        ctx.fillStyle = missingCorners ? "#b91c1c" : index === state.selected ? "#2563eb" : "#166534";
+        ctx.fillRect(centerX - labelWidth / 2, centerY - 9, labelWidth, 18);
+        ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+        ctx.fillText(label, centerX, centerY + 4); ctx.textAlign = "left";
       });
       resultEntries().filter((entry) => !entry.saved).forEach((entry, index) => {
         const box = entry.box;
@@ -541,7 +514,19 @@
       const w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
       state.drawing = null;
       if (w * state.displayWidth < 12 || h * state.displayWidth * state.naturalHeight / state.naturalWidth < 12) {
-        drawOverlay();
+        const point = [d.x1 * state.naturalWidth, d.y1 * state.naturalHeight];
+        const entries = resultEntries().slice().reverse();
+        const hit = entries.find(entry => {
+          const polygon = boxPoints(entry.box).map(p => [p.x * state.naturalWidth, p.y * state.naturalHeight]);
+          let inside = false;
+          for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+            const [x, y] = polygon[i], [px, py] = polygon[j];
+            if ((y > point[1]) !== (py > point[1]) && point[0] < (px - x) * (point[1] - y) / (py - y) + x) inside = !inside;
+          }
+          return inside;
+        });
+        if (hit) { state.selected = hit.saved ? hit.index : -1; state.proposalSelected = hit.saved ? -1 : hit.index; renderAll(); }
+        else drawOverlay();
         return;
       }
       const name = image().name, list = boxes();
@@ -632,9 +617,9 @@
       state.spaceDown = false; state.panning = null;
       $("imageScroller").classList.remove("pan-ready", "panning");
     });
-    window.addEventListener("resize", () => { if (image()) fitImage(); });
+    window.addEventListener("resize", () => { if (image()) fitImage(); fitBoardList(); });
     window.addEventListener("keydown", (event) => {
-      if (!state.images.length) return;
+      if (!state.images.length || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
       if (event.key === "ArrowLeft" && !state.spaceDown) selectImage(Math.max(0, state.current - 1));
       if (event.key === "ArrowRight" && !state.spaceDown) selectImage(Math.min(state.images.length - 1, state.current + 1));
       if ((event.key === "Delete" || event.key === "Backspace") && state.selected >= 0) removeBox(state.selected);
@@ -689,6 +674,18 @@
         window.location.href = "/api/export.json";
       } catch (_) {
         showToast("保存未完成，请确认本机网页服务正常后重试。", true);
+      }
+    });
+
+    $("calibrationLink").addEventListener("click", async (event) => {
+      event.preventDefault();
+      if (busy()) { showToast("请等待当前检测或贴合完成。", true); return; }
+      clearTimeout(state.saveTimer);
+      try {
+        await Promise.all(Array.from(state.dirtyNames).map((name) => saveBoxes(name)));
+        window.location.href = "/calibration";
+      } catch (_) {
+        showToast("保存未完成，请稍后重试。", true);
       }
     });
 
@@ -758,7 +755,7 @@
         if (state.images.length) selectImage(0);
       } catch (error) {
         $("summary").textContent = "读取失败：" + error.message;
-        $("photoList").innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
+        $("imageScroller").innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
       }
     }
     init();

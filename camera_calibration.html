@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>第二步 · 相机标定与误差</title>
+  <style>
+    :root { color-scheme:light; --ink:#172033; --muted:#64748b; --line:#dbe3ec; --blue:#2563eb; }
+    * { box-sizing:border-box; }
+    html,body { height:100%; overflow:hidden; }
+    body { margin:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto; background:#f1f5f9; color:var(--ink); font:12px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    button,select,input { font:inherit; } button,a.button { display:inline-flex; align-items:center; justify-content:center; padding:5px 8px; border:1px solid var(--line); border-radius:5px; background:white; color:#334155; text-decoration:none; cursor:pointer; white-space:nowrap; }
+    button.primary { border-color:var(--blue); background:var(--blue); color:white; }
+    button:disabled,a[aria-disabled="true"] { opacity:.45; pointer-events:none; }
+    select { max-width:100%; min-width:0; padding:4px; border:1px solid var(--line); border-radius:5px; background:white; color:var(--ink); }
+    input[type="checkbox"] { accent-color:var(--blue); margin:0; cursor:pointer; }
+    h1,h2,p { margin:0; } h1 { font-size:15px; } h2 { font-size:12px; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; background:white; border-bottom:1px solid var(--line); }
+    .actions,.toolbar { display:flex; align-items:center; gap:6px; min-width:0; }
+    .layout { min-height:0; min-width:0; display:grid; grid-template-columns:minmax(0,1fr) clamp(350px,34vw,450px); gap:8px; padding:8px; }
+    .panel { min-height:0; min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:8px; background:white; }
+    .image-panel { display:flex; flex-direction:column; }
+    .viewer-head { display:flex; align-items:center; gap:8px; padding:7px 9px; border-bottom:1px solid var(--line); flex:none; }
+    .photo-controls { display:flex; align-items:center; gap:5px; flex:none; }
+    .photo-index { color:var(--muted); min-width:36px; text-align:center; font-variant-numeric:tabular-nums; }
+    .viewer-title { min-width:0; flex:1; } #photoName { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+    .muted { color:var(--muted); font-size:10px; }
+    .viewer { flex:1; min-height:0; min-width:0; display:flex; align-items:center; justify-content:center; padding:6px; background:#111827; overflow:hidden; }
+    canvas { display:block; flex:none; cursor:crosshair; }
+    .legend { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:5px 9px; color:var(--muted); font-size:10px; flex:none; }
+    .legend span { display:flex; align-items:center; gap:4px; } .swatch { width:7px; height:7px; border-radius:50%; background:#22c55e; }
+    .swatch.projection { background:#e879f9; } .swatch.residual { background:#facc15; }
+    .sidebar { display:flex; flex-direction:column; }
+    .identity { flex:none; padding:8px 10px; border-bottom:1px solid var(--line); }
+    .file-name { font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-bottom:3px; }
+    .selection-head { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:5px 0; }
+    .metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+    .metric { border:1px solid #e2e8f0; border-radius:5px; padding:5px; background:#f8fafc; min-width:0; }
+    .metric .label { color:var(--muted); font-size:10px; white-space:nowrap; }
+    .metric .value { margin-top:3px; font-size:15px; font-weight:750; font-variant-numeric:tabular-nums; }
+    .tabs { display:grid; grid-template-columns:repeat(3,1fr); padding:5px 7px; gap:4px; border-bottom:1px solid var(--line); flex:none; }
+    .tabs button { border-color:transparent; color:var(--muted); }
+    .tabs button[aria-selected="true"] { background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe; font-weight:650; }
+    .tab-panel { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+    .section-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px; padding:6px 9px; flex:none; }
+    .board-grid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:28px; align-content:start; gap:4px; padding:0 7px 6px; overflow:hidden; }
+    .board-card { display:flex; align-items:center; min-width:0; min-height:0; gap:6px; padding:3px 6px; border:1px solid var(--line); border-radius:5px; cursor:pointer; font-variant-numeric:tabular-nums; overflow:hidden; }
+    .board-card .number { font-weight:700; flex:none; } .board-card .error { margin-left:auto; white-space:nowrap; color:#475569; font-size:11px; }
+    .board-card.selected { border-color:#60a5fa; background:#eff6ff; } .board-card.excluded { opacity:.55; }
+    .tab-footer { padding:6px 9px; border-top:1px solid var(--line); background:#f8fafc; flex:none; }
+    .point-table { width:100%; border-collapse:collapse; font-size:11px; font-variant-numeric:tabular-nums; }
+    th,td { padding:5px 6px; border-bottom:1px solid #edf2f7; text-align:right; white-space:nowrap; }
+    th { color:var(--muted); font-weight:500; background:#f8fafc; } td:first-child,th:first-child { text-align:left; }
+    tr[data-point] { cursor:pointer; } tr[data-point]:hover { background:#f8fafc; } tr.selected { background:#eff6ff; }
+    .point-content { flex:1; min-height:0; overflow:hidden; }
+    .pager { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 9px; flex:none; }
+    .point-detail { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; padding:7px 9px; background:#f8fafc; border-top:1px solid var(--line); flex:none; font-variant-numeric:tabular-nums; }
+    .point-detail strong { display:block; font-size:12px; margin-top:3px; }
+    .parameter-body { padding:8px 10px; min-height:0; font-variant-numeric:tabular-nums; }
+    .matrix { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; border-left:2px solid #94a3b8; border-right:2px solid #94a3b8; padding:5px 8px; text-align:right; font:12px/1.7 ui-monospace,SFMono-Regular,monospace; }
+    .parameters { display:grid; grid-template-columns:repeat(2,1fr); gap:2px 14px; margin-top:8px; }
+    .parameter { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:3px 0; font-size:11px; }
+    .parameter code { color:var(--muted); }
+    .validation { margin:7px 0; padding:7px; background:#f8fafc; border-radius:5px; font-size:11px; }
+    .hint { font-size:10px; color:var(--muted); line-height:1.45; margin-top:6px; }
+    .statusbar { display:flex; align-items:center; gap:10px; min-width:0; padding:5px 12px; border-top:1px solid var(--line); background:white; color:var(--muted); font-size:10px; }
+    #statusText { white-space:nowrap; flex:none; } #inputSummary { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .dot { display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:#2563eb; }
+    .dot.running { animation:pulse 1s ease infinite; } @keyframes pulse { 50% { opacity:.3; } }
+    .notice { max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#b45309; }
+    .empty { text-align:center; color:#94a3b8; padding:18px; font-size:12px; }
+    [hidden] { display:none !important; }
+    @media (max-width:1100px) { .viewer-head { flex-wrap:wrap; } .viewer-title { order:3; flex-basis:100%; } .viewer-head>.toolbar { margin-left:auto; } }
+    @media (max-width:760px) { h1 { font-size:12px; } .topbar { padding:6px; } .actions { gap:3px; } button,a.button { padding:4px 5px; font-size:10px; } .layout { grid-template-columns:minmax(0,1fr) minmax(270px,45%); gap:4px; padding:4px; } .identity { padding:5px 7px; } .metrics { gap:3px; } .metric { padding:3px; } .metric .value { font-size:12px; } .board-card { gap:3px; padding:2px 3px; } .board-card .error { font-size:10px; } .board-grid { gap:2px; padding:0 4px 4px; } .metric .label { font-size:9px; } }
+    @media (max-height:650px) { .identity { padding:5px 9px; } .selection-head { margin:3px 0; } .metric { padding:3px 5px; } .tabs { padding:3px 7px; } .parameter-body { padding:5px 9px; } .parameters { margin-top:4px; } .parameter { padding:1px 0; } .validation { padding:5px; margin:5px 0; } }
+    @media (max-height:650px) { .matrix { font-size:11px; line-height:1.4; gap:3px; padding:3px 6px; } .hint { font-size:9px; line-height:1.25; margin-top:3px; } }
+  </style>
+</head>
+<body>
+  <header class="topbar"><h1>第二步 · 相机标定与误差</h1><div class="actions"><a class="button" href="/">← 棋盘检测</a><a class="button download" href="/api/calibration/export.json" aria-disabled="true">参数 JSON</a><a class="button download" href="/api/calibration/points.csv" aria-disabled="true">逐点 CSV</a><button class="primary" id="runButton" disabled>开始标定</button></div></header>
+  <main class="layout">
+    <section class="panel image-panel">
+      <div class="viewer-head">
+        <div class="photo-controls"><button id="previousPhoto" title="上一张照片（←）" disabled>←</button><span class="photo-index" id="photoIndex">0 / 0</span><button id="nextPhoto" title="下一张照片（→）" disabled>→</button></div>
+        <div class="viewer-title"><strong id="photoName">正在读取照片…</strong><span class="muted" id="photoSummary"></span></div>
+        <div class="toolbar"><select id="viewMode" aria-label="图片范围"><option value="full">整张照片</option><option value="board">放大当前棋盘</option></select><select id="arrowScale" aria-label="残差箭头放大倍数"><option value="1">箭头 ×1</option><option value="20" selected>箭头 ×20</option><option value="100">箭头 ×100</option></select></div>
+      </div>
+      <div class="viewer" id="imageStage"><canvas id="overlay" aria-label="点击图片中的棋盘查看对应误差" hidden></canvas><div id="imageError" class="empty">正在读取标定结果…</div></div>
+      <div class="legend"><span><i class="swatch"></i>观测角点</span><span><i class="swatch projection"></i>模型投影</span><span><i class="swatch residual"></i>残差箭头</span><span>点击棋盘编号，与右侧误差对照</span></div>
+    </section>
+    <aside class="panel sidebar">
+      <div class="identity">
+        <div class="file-name" id="currentFile">当前照片</div><div class="muted" id="imageMetrics">本图 RMS：— mm / — px</div>
+        <div class="selection-head"><h2 id="selectedTitle">请选择棋盘</h2><div class="toolbar"><button id="previousBoard" title="上一块棋盘" disabled>‹</button><button id="nextBoard" title="下一块棋盘" disabled>›</button></div></div>
+        <div class="metrics" id="metrics"></div>
+      </div>
+      <div class="tabs" role="tablist" aria-label="误差与相机参数"><button role="tab" id="tabBoards" aria-controls="boardsPanel" aria-selected="true" data-tab="boards">棋盘误差</button><button role="tab" id="tabPoints" aria-controls="pointsPanel" aria-selected="false" data-tab="points">逐点误差</button><button role="tab" id="tabCamera" aria-controls="cameraPanel" aria-selected="false" data-tab="camera">相机参数</button></div>
+      <section class="tab-panel" id="boardsPanel" role="tabpanel" aria-labelledby="tabBoards">
+        <div class="section-head"><span class="muted" id="boardHeading">本图全部棋盘 · RMS / mm</span><select id="sort" aria-label="棋盘排序"><option value="name">按编号</option><option value="mm">误差从高到低</option></select></div>
+        <div class="board-grid" id="boardGrid"><div class="empty">尚无标定结果</div></div>
+        <div class="tab-footer"><div class="toolbar" style="justify-content:space-between"><span class="muted" id="exclusionSummary">勾选：参与下次标定</span><button id="resetButton" disabled>恢复全部</button></div></div>
+      </section>
+      <section class="tab-panel" id="pointsPanel" role="tabpanel" aria-labelledby="tabPoints" hidden>
+        <div class="section-head"><span class="muted">各点误差 · 点击行定位角点</span><select id="pointSort" aria-label="角点排序"><option value="index">按角点编号</option><option value="error">毫米误差从高到低</option></select></div>
+        <div class="point-content" id="pointContent"><table class="point-table"><thead><tr><th>角点</th><th>ΔX/mm</th><th>ΔY/mm</th><th>误差/mm</th><th>误差/px</th></tr></thead><tbody id="pointRows"></tbody></table></div>
+        <div class="pager"><button id="previousPoints">← 上页</button><span class="muted" id="pointPage">0 / 0</span><button id="nextPoints">下页 →</button></div>
+        <div class="point-detail" id="pointDetail"></div>
+        <div class="tab-footer muted">毫米误差是观测角点在该棋盘平面的反投影偏差；X、Y 为棋盘自身的坐标轴。</div>
+      </section>
+      <section class="tab-panel" id="cameraPanel" role="tabpanel" aria-labelledby="tabCamera" hidden>
+        <div class="parameter-body"><div class="section-head" style="padding:0 0 5px"><h2>内参矩阵 / px</h2><span class="muted" id="sensorSize"></span></div><div id="matrix" class="matrix"></div><div id="parameters" class="parameters"></div><div class="validation" id="globalMetrics"></div><div class="validation" id="validationText"></div><p class="hint">每格 10 mm，每块棋盘独立估计姿态。内参与畸变对应原始传感器坐标，已还原 EXIF 旋转。k 为径向畸变，p 为切向畸变。</p><p class="hint">毫米数值为模型下的平面残差；实际测量精度需独立实测参照验证。</p><p class="hint" id="skipped"></p></div>
+      </section>
+    </aside>
+  </main>
+  <footer class="statusbar"><span id="statusText" role="status" aria-live="polite"><i class="dot" id="statusDot"></i><span id="statusMessage">正在读取…</span></span><span id="inputSummary"></span><span class="notice" id="notice" hidden></span></footer>
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = value => String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+    const fmt = (value,digits=3) => typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : "—";
+    let result=null, excluded=new Set(), selectedId=null, selectedImage=null, selectedPoint=-1, running=false, pollTimer=0, photo=null, annotations={}, activeTab="boards", pointPage=0, pageSize=8, geometry=null;
+    const currentBoard = () => result?.per_board.find(board => board.board_id === selectedId);
+    const imageBoards = () => (result?.per_board || []).filter(board => board.image === selectedImage).slice().sort((a,b) => a.board_index-b.board_index);
+    const imageNames = () => result?.per_image.map(row => row.image) || [];
+    async function request(url, options) { const response=await fetch(url, options), data=await response.json(); if(!response.ok) throw new Error(data.error || "请求失败"); return data; }
+    function notice(messages) { const text=messages.filter(Boolean).join("；"); $("notice").textContent=text; $("notice").title=text; $("notice").hidden=!text; }
+    function setTab(name) {
+      activeTab=name;
+      for(const tab of ["boards","points","camera"]) { $(tab+"Panel").hidden=tab!==name; }
+      document.querySelectorAll("[data-tab]").forEach(button => button.setAttribute("aria-selected",String(button.dataset.tab===name)));
+      fitContent();
+    }
+    function updateExclusions() { $("exclusionSummary").textContent=excluded.size ? "排除 "+excluded.size+" 块 · 重新标定后生效" : "勾选：参与下次标定"; }
+    function selectImage(name) {
+      selectedImage=name; selectedId=imageBoards()[0]?.board_id || null; selectedPoint=-1; pointPage=0; renderCurrent();
+    }
+    function selectBoard(id) {
+      selectedId=id; selectedImage=currentBoard()?.image || selectedImage; selectedPoint=-1; pointPage=0; renderCurrent();
+    }
+    function movePhoto(delta) { const names=imageNames(), index=names.indexOf(selectedImage), next=index+delta; if(next>=0 && next<names.length) selectImage(names[next]); }
+    function moveBoard(delta) { const boards=imageBoards(), index=boards.findIndex(b=>b.board_id===selectedId), next=index+delta; if(next>=0 && next<boards.length) selectBoard(boards[next].board_id); }
+    function renderCurrent() {
+      if(!result) return;
+      const board=currentBoard(), names=imageNames(), index=names.indexOf(selectedImage), boards=imageBoards(), boardIndex=boards.findIndex(b=>b.board_id===selectedId);
+      $("photoIndex").textContent=(index+1)+" / "+names.length;
+      $("photoName").textContent=selectedImage; $("photoName").title=selectedImage;
+      $("currentFile").textContent="照片 "+(index+1)+" · "+selectedImage; $("currentFile").title=selectedImage;
+      $("photoSummary").textContent=boards.length+" 块棋盘 · 当前 #"+(board?.board_index || "—");
+      $("previousPhoto").disabled=index<=0; $("nextPhoto").disabled=index<0 || index>=names.length-1;
+      $("previousBoard").disabled=boardIndex<=0; $("nextBoard").disabled=boardIndex<0 || boardIndex>=boards.length-1;
+      const image=result.per_image.find(item=>item.image===selectedImage);
+      $("imageMetrics").textContent="本图 RMS："+fmt(image?.plane_error.rms_mm)+" mm / "+fmt(image?.pixel_error.rms_px)+" px";
+      $("selectedTitle").textContent=board ? "棋盘 #"+String(board.board_index).padStart(2,"0")+" · "+board.corners+" 点"+(board.partial ? " · 局部" : "") : "请选择棋盘";
+      const metrics=[["RMS / mm",board?.plane_error.rms_mm],["P95 / mm",board?.plane_error.p95_mm],["最大 / mm",board?.plane_error.max_mm],["RMS / px",board?.pixel_error.rms_px]];
+      $("metrics").innerHTML=metrics.map(([label,value])=>'<div class="metric"><div class="label">'+label+'</div><div class="value">'+fmt(value)+'</div></div>').join("");
+      renderBoards(); renderPoints(); loadPhoto(); fitContent();
+    }
+    function renderBoards() {
+      if(!result) return;
+      const boards=imageBoards();
+      if($("sort").value==="mm") boards.sort((a,b)=>(b.plane_error.rms_mm ?? -1)-(a.plane_error.rms_mm ?? -1));
+      $("boardHeading").textContent="本图全部 "+boards.length+" 块 · RMS / mm";
+      $("boardGrid").innerHTML=boards.map(board=>'<div class="board-card'+(board.board_id===selectedId?' selected':'')+(excluded.has(board.board_id)?' excluded':'')+'" data-board="'+esc(board.board_id)+'" tabindex="0" role="button" aria-pressed="'+(board.board_id===selectedId)+'" title="棋盘 '+board.board_index+' · '+fmt(board.pixel_error.rms_px)+' px · P95 '+fmt(board.plane_error.p95_mm)+' mm"><input type="checkbox" aria-label="使用棋盘 '+board.board_index+'" '+(excluded.has(board.board_id)?'':'checked ')+(running?'disabled':'')+'><span class="number">#'+String(board.board_index).padStart(2,"0")+'</span><span class="error">'+fmt(board.plane_error.rms_mm)+' mm</span></div>').join("");
+      updateExclusions();
+    }
+    function pointEntries() {
+      const entries=(currentBoard()?.points || []).map((point,index)=>({point,index}));
+      if($("pointSort").value==="error") entries.sort((a,b)=>(b.point[11] ?? -1)-(a.point[11] ?? -1));
+      return entries;
+    }
+    function renderPoints() {
+      const board=currentBoard(); if(!board) return;
+      const entries=pointEntries(), pages=Math.max(1,Math.ceil(entries.length/pageSize)); pointPage=Math.max(0,Math.min(pointPage,pages-1));
+      $("pointRows").innerHTML=entries.slice(pointPage*pageSize,(pointPage+1)*pageSize).map(({point:p,index})=>'<tr data-point="'+index+'" class="'+(index===selectedPoint?'selected':'')+'"><td>#'+(index+1)+'</td>'+[p[9],p[10],p[11],p[8]].map(value=>'<td>'+fmt(value)+'</td>').join("")+'</tr>').join("");
+      $("pointPage").textContent=(pointPage+1)+" / "+pages+" 页 · "+entries.length+" 点";
+      $("previousPoints").disabled=pointPage===0; $("nextPoints").disabled=pointPage>=pages-1;
+      const point=board.points[selectedPoint];
+      $("pointDetail").innerHTML=point ? '<span class="muted">角点 #'+(selectedPoint+1)+'<strong>网格 ('+(point[0]*result.square_size_mm)+', '+(point[1]*result.square_size_mm)+') mm</strong></span><span class="muted">ΔX / px<strong>'+fmt(point[6])+'</strong></span><span class="muted">ΔY / px<strong>'+fmt(point[7])+'</strong></span>' : '<span class="muted" style="grid-column:1/-1">点击角点行，在左图中定位；全部逐点数据可导出 CSV。</span>';
+    }
+    function renderParameters() {
+      $("matrix").innerHTML=result.camera_matrix.flat().map(value=>'<span>'+fmt(value,3)+'</span>').join("");
+      const parameters=[...Object.entries(result.intrinsics_px),...result.distortion_order.map((key,i)=>[key,result.distortion_coefficients[i]])];
+      $("parameters").innerHTML=parameters.map(([key,value])=>'<div class="parameter"><code>'+key+'</code><span>'+fmt(value,6)+'</span></div>').join("");
+      $("sensorSize").textContent=result.image_size_px.join(" × ");
+      $("globalMetrics").textContent="整体 RMS："+fmt(result.pixel_error.rms_px)+" px / "+fmt(result.plane_error.rms_mm)+" mm；P95 "+fmt(result.plane_error.p95_mm)+" mm；最大 "+fmt(result.plane_error.max_mm)+" mm。";
+      const val=result.validation;
+      $("validationText").textContent=["ok","partial"].includes(val.status) ? "按照片留出验证：训练 "+val.train_images+" 张，验证 "+val.test_images.length+" 张；RMS "+fmt(val.pixel_error.rms_px)+" px / "+fmt(val.plane_error.rms_mm)+" mm。" : "留出验证："+(val.reason || val.status);
+      $("skipped").textContent=result.skipped.length ? "未参与 "+result.skipped.length+" 块，原因详见导出 JSON。" : "全部有效棋盘均参与。";
+    }
+    function loadPhoto() {
+      if(!selectedImage) return;
+      if(photo?.dataset.name===selectedImage && photo.complete && photo.naturalWidth) { drawOverlay(); return; }
+      const img=new Image(); img.dataset.name=selectedImage; photo=img; geometry=null;
+      $("overlay").hidden=true; $("imageError").hidden=false; $("imageError").textContent="正在读取原图…";
+      img.onload=()=>{ if(photo!==img) return; $("overlay").hidden=false; $("imageError").hidden=true; drawOverlay(); };
+      img.onerror=()=>{ if(photo===img) $("imageError").textContent="原图读取失败，请检查本机网页服务。"; };
+      img.src="/images/"+encodeURIComponent(selectedImage);
+    }
+    function boardPolygon(board) {
+      const points=annotations[board.image]?.[board.board_index-1]?.points;
+      if(points?.length) return points.map(point=>[point.x,point.y]);
+      // Convex hull of measured corners also supports older corner-only data.
+      const pts=board.points.map(point=>[point[2],point[3]]).sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+      const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+      const lower=[],upper=[];
+      for(const p of pts) {while(lower.length>=2 && cross(lower[lower.length-2],lower[lower.length-1],p)<=0) lower.pop(); lower.push(p);}
+      for(const p of pts.slice().reverse()) {while(upper.length>=2 && cross(upper[upper.length-2],upper[upper.length-1],p)<=0) upper.pop(); upper.push(p);}
+      return lower.slice(0,-1).concat(upper.slice(0,-1));
+    }
+    function drawOverlay() {
+      const board=currentBoard(); if(!board || !photo?.complete || !photo.naturalWidth || photo.dataset.name!==selectedImage) return;
+      let left=0,top=0,cropWidth=photo.naturalWidth,cropHeight=photo.naturalHeight;
+      if($("viewMode").value==="board") {
+        const points=boardPolygon(board), xs=points.map(p=>p[0]*photo.naturalWidth), ys=points.map(p=>p[1]*photo.naturalHeight);
+        const pad=Math.max(20,Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*.12);
+        left=Math.max(0,Math.min(...xs)-pad); top=Math.max(0,Math.min(...ys)-pad);
+        cropWidth=Math.min(photo.naturalWidth,Math.max(...xs)+pad)-left; cropHeight=Math.min(photo.naturalHeight,Math.max(...ys)+pad)-top;
+      }
+      const stage=$("imageStage"), scale=Math.max(.001,Math.min((stage.clientWidth-14)/cropWidth,(stage.clientHeight-14)/cropHeight));
+      const width=Math.max(1,Math.floor(cropWidth*scale)),height=Math.max(1,Math.floor(cropHeight*scale)), ratio=window.devicePixelRatio || 1,canvas=$("overlay");
+      canvas.style.width=width+"px"; canvas.style.height=height+"px"; canvas.width=Math.round(width*ratio); canvas.height=Math.round(height*ratio);
+      const ctx=canvas.getContext("2d"); ctx.setTransform(ratio,0,0,ratio,0,0); ctx.drawImage(photo,left,top,cropWidth,cropHeight,0,0,width,height);
+      geometry={left,top,cropWidth,cropHeight,width,height};
+      const map=([x,y])=>[(x*photo.naturalWidth-left)/cropWidth*width,(y*photo.naturalHeight-top)/cropHeight*height];
+      const full=$("viewMode").value==="full";
+      const paintBoard=item=>{
+        const selected=item.board_id===selectedId, polygon=boardPolygon(item).map(map);
+        ctx.strokeStyle=selected?"#60a5fa":"#4ade80"; ctx.lineWidth=selected?2.5:1.2;
+        ctx.fillStyle=selected?"rgba(59,130,246,.12)":"rgba(34,197,94,.04)";
+        ctx.beginPath(); polygon.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y)); ctx.closePath(); ctx.fill(); ctx.stroke();
+        const x=Math.max(14,Math.min(width-14,polygon.reduce((sum,p)=>sum+p[0],0)/polygon.length));
+        const y=Math.max(11,Math.min(height-11,polygon.reduce((sum,p)=>sum+p[1],0)/polygon.length));
+        const text="#"+item.board_index; ctx.font="bold 11px sans-serif"; const size=ctx.measureText(text).width+10;
+        ctx.fillStyle=selected?"#2563eb":"#166534"; ctx.fillRect(x-size/2,y-9,size,18); ctx.fillStyle="#fff"; ctx.textAlign="center"; ctx.fillText(text,x,y+4); ctx.textAlign="left";
+      };
+      if(full) imageBoards().filter(item=>item.board_id!==selectedId).forEach(paintBoard);
+      const factor=Number($("arrowScale").value);
+      board.points.forEach((p,index)=>{
+        const [x,y]=map([p[2],p[3]]),[px,py]=map([p[4],p[5]]),endX=px+(x-px)*factor,endY=py+(y-py)*factor;
+        ctx.strokeStyle="#facc15"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(endX,endY); ctx.stroke();
+        const angle=Math.atan2(endY-py,endX-px);
+        if(Math.hypot(endX-px,endY-py)>3) {ctx.beginPath();ctx.moveTo(endX-4*Math.cos(angle-.5),endY-4*Math.sin(angle-.5));ctx.lineTo(endX,endY);ctx.lineTo(endX-4*Math.cos(angle+.5),endY-4*Math.sin(angle+.5));ctx.stroke();}
+        ctx.fillStyle="#22c55e"; ctx.beginPath(); ctx.arc(x,y,full?1.5:2.6,0,Math.PI*2); ctx.fill();
+        ctx.strokeStyle="#e879f9"; ctx.beginPath(); ctx.arc(px,py,full?2:3.4,0,Math.PI*2); ctx.stroke();
+        if(index===selectedPoint) {ctx.strokeStyle="#60a5fa";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.stroke();ctx.font="bold 12px sans-serif";ctx.fillStyle="#fff";ctx.fillText("点 "+(index+1)+" · "+fmt(p[11])+" mm",Math.max(4,Math.min(x+12,width-155)),Math.max(15,y-12));}
+      });
+      paintBoard(board);
+    }
+    function contains(polygon,x,y) {let hit=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const [ax,ay]=polygon[i],[bx,by]=polygon[j];if((ay>y)!==(by>y) && x<(bx-ax)*(y-ay)/(by-ay)+ax) hit=!hit;}return hit;}
+    function fitContent() {
+      if(activeTab==="boards") {
+        const grid=$("boardGrid"),style=getComputedStyle(grid),rows=Math.max(1,Math.ceil(imageBoards().length/2)),gap=parseFloat(style.rowGap)||0;
+        grid.style.gridAutoRows=Math.max(12,Math.min(29,(grid.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-gap*(rows-1))/rows))+"px";
+      }
+      if(activeTab==="points") {
+        const available=$("pointContent").clientHeight, nextSize=Math.max(1,Math.min(12,Math.floor((available-27)/26)));
+        if(nextSize!==pageSize) {pageSize=nextSize;renderPoints();}
+      }
+      drawOverlay();
+    }
+    $("overlay").addEventListener("click",event=>{
+      if(!geometry) return;
+      const rect=event.target.getBoundingClientRect(),x=(geometry.left+(event.clientX-rect.left)/rect.width*geometry.cropWidth)/photo.naturalWidth,y=(geometry.top+(event.clientY-rect.top)/rect.height*geometry.cropHeight)/photo.naturalHeight;
+      const hit=imageBoards().slice().reverse().find(board=>contains(boardPolygon(board),x,y));
+      if(hit && hit.board_id!==selectedId) {selectBoard(hit.board_id);return;}
+      const board=currentBoard(); if(!board) return;
+      let closest=-1,distance=Infinity;
+      board.points.forEach((point,index)=>{const d=Math.hypot((point[2]-x)*photo.naturalWidth/geometry.cropWidth*rect.width,(point[3]-y)*photo.naturalHeight/geometry.cropHeight*rect.height);if(d<distance){distance=d;closest=index;}});
+      if(distance<16) {selectedPoint=closest;setTab("points");const position=pointEntries().findIndex(row=>row.index===closest);pointPage=Math.floor(position/pageSize);renderPoints();drawOverlay();}
+    });
+    $("boardGrid").addEventListener("click",event=>{
+      const row=event.target.closest("[data-board]"); if(!row) return;
+      if(event.target.matches('input[type="checkbox"]')) {if(event.target.checked) excluded.delete(row.dataset.board);else excluded.add(row.dataset.board);renderBoards();fitContent();return;}
+      selectBoard(row.dataset.board);
+    });
+    $("boardGrid").addEventListener("keydown",event=>{if(event.target.matches('input')) return;const row=event.target.closest("[data-board]");if(row && ["Enter"," "].includes(event.key)){event.preventDefault();selectBoard(row.dataset.board);}});
+    $("pointRows").addEventListener("click",event=>{const row=event.target.closest("[data-point]");if(row){selectedPoint=Number(row.dataset.point);renderPoints();drawOverlay();}});
+    document.querySelectorAll("[data-tab]").forEach(button=>button.addEventListener("click",()=>setTab(button.dataset.tab)));
+    $("previousPhoto").addEventListener("click",()=>movePhoto(-1)); $("nextPhoto").addEventListener("click",()=>movePhoto(1));
+    $("previousBoard").addEventListener("click",()=>moveBoard(-1)); $("nextBoard").addEventListener("click",()=>moveBoard(1));
+    $("previousPoints").addEventListener("click",()=>{pointPage--;renderPoints();}); $("nextPoints").addEventListener("click",()=>{pointPage++;renderPoints();});
+    $("pointSort").addEventListener("change",()=>{pointPage=0;renderPoints();}); $("sort").addEventListener("change",()=>{renderBoards();fitContent();});
+    $("viewMode").addEventListener("change",drawOverlay); $("arrowScale").addEventListener("change",drawOverlay);
+    $("resetButton").addEventListener("click",()=>{excluded.clear();renderBoards();fitContent();});
+    window.addEventListener("resize",fitContent);
+    window.addEventListener("keydown",event=>{if(["INPUT","TEXTAREA","SELECT","BUTTON"].includes(document.activeElement?.tagName)) return;if(event.key==="ArrowLeft")movePhoto(-1);if(event.key==="ArrowRight")movePhoto(1);});
+    async function refresh() {
+      clearTimeout(pollTimer);
+      try {
+        const data=await request("/api/calibration"); running=data.running;
+        $("statusDot").classList.toggle("running",running);
+        $("statusMessage").textContent=data.error ? "标定失败："+data.error : running ? data.message : data.result ? "标定结果已就绪" : data.message;
+        const input=data.input; $("inputSummary").textContent=input.images+" 张 · "+input.boards+" 块 · "+input.corners+" 点"+(data.result?" · 整体 RMS "+fmt(data.result.plane_error.rms_mm)+" mm":"");
+        $("runButton").disabled=running || input.boards<3; $("runButton").textContent=running ? "正在计算…" : data.result ? "重新标定" : "开始标定"; $("resetButton").disabled=running;
+        if(data.result) {
+          result=data.result; excluded=new Set(result.excluded_boards);
+          if(!result.per_board.some(board=>board.board_id===selectedId)) {selectedImage=result.per_image[0]?.image;selectedId=imageBoards()[0]?.board_id;selectedPoint=-1;pointPage=0;}
+          renderParameters(); renderCurrent();
+        } else if(result) {renderBoards();fitContent();}
+        else {$("imageError").textContent=running ? data.message : "点击“开始标定”，计算已保存棋盘的相机参数与误差。";}
+        document.querySelectorAll(".download").forEach(link=>link.setAttribute("aria-disabled",String(!result || running)));
+        notice([data.error,data.stale?"角点或图片已变化，请重新标定。":"",...(result?.warnings || [])]);
+        if(running) pollTimer=setTimeout(refresh,1500);
+      } catch(error) {running=false;$("statusMessage").textContent="读取失败："+error.message;$("runButton").disabled=false;$("runButton").textContent="重试读取";notice(["请检查本机网页服务后重试。"]);}
+    }
+    $("runButton").addEventListener("click",async()=>{
+      if($("runButton").textContent==="重试读取") {await refresh();return;}
+      $("runButton").disabled=true;
+      try {await request("/api/calibration",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({excluded_boards:[...excluded]})});await refresh();}
+      catch(error) {$("runButton").disabled=false;$("statusMessage").textContent="无法开始标定："+error.message;}
+    });
+    // Contours locate the saved board IDs without rerunning detection.
+    request("/api/data").then(data=>{annotations=data.boxes || {};drawOverlay();}).catch(()=>{});
+    refresh();
+  </script>
+</body>
+</html>

@@ -21,11 +21,74 @@ ANNOTATIONS_DIR = DATA_DIR / "annotations"
 BOXES_PATH = ANNOTATIONS_DIR / "board_boxes.json"
 ARTIFACTS_DIR = DATA_DIR / "calibration_artifacts"
 HTML_PATH = ROOT / "calibration_labeler.html"
+CALIBRATION_HTML_PATH = ROOT / "camera_calibration.html"
 HOST = "127.0.0.1"
 PORT = 8765
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 SAVE_LOCK = threading.Lock()
+CALIBRATION_LOCK = threading.Lock()
+CALIBRATION_JOB = {"running": False, "message": "尚未计算", "error": None}
+
+
+def read_calibration_result() -> dict | None:
+    path = ARTIFACTS_DIR / "web_camera_calibration.json"
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def calibration_status() -> dict:
+    from camera_calibration import source_fingerprint
+
+    with SAVE_LOCK:
+        annotations = read_annotations()
+    with CALIBRATION_LOCK:
+        job = dict(CALIBRATION_JOB)
+    result = None if job["running"] else read_calibration_result()
+    all_boxes = [box for values in annotations["boxes"].values() for box in values]
+    return {
+        **job,
+        "input": {
+            "images": sum(bool(values) for values in annotations["boxes"].values()),
+            "boards": len(all_boxes), "corners": sum(len(box.get("corners", [])) for box in all_boxes),
+            "partial_boards": sum(bool(box.get("partial")) for box in all_boxes), "square_size_mm": 10,
+        },
+        "result": result,
+        "stale": bool(result and result.get("source_fingerprint") != source_fingerprint(annotations, IMAGE_DIR)),
+    }
+
+
+def start_calibration(excluded: object) -> None:
+    if not isinstance(excluded, list) or len(excluded) > 10000 or any(not isinstance(item, str) or len(item) > 1000 for item in excluded):
+        raise ValueError("排除棋盘列表格式无效。")
+    with SAVE_LOCK:
+        annotations = read_annotations()
+    with CALIBRATION_LOCK:
+        if CALIBRATION_JOB["running"]:
+            raise RuntimeError("标定正在计算，请等待本次完成。")
+        CALIBRATION_JOB.update(running=True, message="正在准备标定…", error=None)
+
+    def progress(message: str) -> None:
+        with CALIBRATION_LOCK:
+            CALIBRATION_JOB["message"] = message
+
+    def worker() -> None:
+        try:
+            from camera_calibration import calibrate_annotations, save_result
+
+            result = calibrate_annotations(annotations, IMAGE_DIR, set(excluded), progress)
+            save_result(result, ARTIFACTS_DIR)
+            with CALIBRATION_LOCK:
+                CALIBRATION_JOB.update(message=f"已完成，耗时 {result['elapsed_seconds']:g} 秒", error=None)
+        except Exception as exc:
+            with CALIBRATION_LOCK:
+                CALIBRATION_JOB.update(message="标定失败", error=str(exc))
+        finally:
+            with CALIBRATION_LOCK:
+                CALIBRATION_JOB["running"] = False
+
+    threading.Thread(target=worker, daemon=True).start()
 
 
 def list_images() -> list[Path]:
@@ -269,14 +332,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: object) -> None:
         print(f"[{self.log_date_time_string()}] {fmt % args}")
 
-    def send_json(self, value: dict, status: int = 200, download: bool = False) -> None:
+    def send_json(self, value: dict, status: int = 200, download: bool = False, filename: str = "board_boxes.json") -> None:
         body = json.dumps(value, ensure_ascii=False, indent=2 if download else None).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         if download:
-            self.send_header("Content-Disposition", 'attachment; filename="board_boxes.json"')
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.end_headers()
         self.wfile.write(body)
 
@@ -294,6 +357,27 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if route in {"/", "/index.html"}:
                 self.send_file(HTML_PATH, "text/html; charset=utf-8")
+            elif route in {"/calibration", "/calibration.html"}:
+                self.send_file(CALIBRATION_HTML_PATH, "text/html; charset=utf-8")
+            elif route == "/api/calibration":
+                self.send_json(calibration_status())
+            elif route in {"/api/calibration/export.json", "/api/calibration/points.csv"}:
+                result = read_calibration_result()
+                if result is None:
+                    self.send_json({"error": "尚无标定结果，请先计算。"}, 404)
+                elif route.endswith(".json"):
+                    self.send_json(result, download=True, filename="camera_calibration.json")
+                else:
+                    from camera_calibration import points_csv
+
+                    body = points_csv(result).encode("utf-8-sig")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/csv; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="calibration_point_errors.csv"')
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(body)
             elif route == "/api/data":
                 annotations = read_annotations()
                 names = image_names()
@@ -323,11 +407,26 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_file(path)
             else:
                 self.send_error(404)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, ImportError) as exc:
             self.send_json({"error": str(exc)}, 500)
 
     def do_POST(self) -> None:  # noqa: N802
         route = urlparse(self.path).path
+        if route == "/api/calibration":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 1_000_000:
+                    raise ValueError("请求内容为空或过大。")
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(payload, dict):
+                    raise ValueError("请求数据格式不正确。")
+                start_calibration(payload.get("excluded_boards", []))
+                self.send_json({"ok": True, "running": True}, 202)
+            except RuntimeError as exc:
+                self.send_json({"error": str(exc)}, 409)
+            except (OSError, UnicodeDecodeError, ValueError) as exc:
+                self.send_json({"error": str(exc)}, 400)
+            return
         if route == "/api/upload":
             try:
                 length = int(self.headers.get("Content-Length", "0"))

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>手动配对实体棋盘</title>
+  <style>
+    :root{color-scheme:light;--ink:#172033;--muted:#64748b;--line:#dbe3ec;--blue:#2563eb;--green:#15803d;--red:#b91c1c}
+    *{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    button,select{font:inherit;color:inherit}button,a.button{border:1px solid #cbd5e1;border-radius:6px;background:#fff;padding:7px 10px;text-decoration:none;cursor:pointer}button:hover,a.button:hover{background:#f8fafc;border-color:#94a3b8}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:white;border-bottom:1px solid var(--line)}h1{margin:0;font-size:17px}.muted,small{color:var(--muted)}.actions,.toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+    main{max-width:1500px;margin:auto;padding:12px}.intro{padding:10px 12px;margin-bottom:10px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff;color:#1e3a8a}
+    .workspace{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,.8fr);gap:10px;min-height:calc(100vh - 155px)}.panel{min-width:0;background:white;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+    .viewer{display:flex;flex-direction:column}.viewer-head,.section-head{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}.viewer-head select{flex:1;min-width:100px}.stage{flex:1;min-height:430px;display:flex;justify-content:center;align-items:center;overflow:hidden;background:#111827}.media{position:relative;flex:none}.media img,.media canvas{position:absolute;inset:0;width:100%;height:100%}.media img{object-fit:fill}.media canvas{cursor:crosshair}
+    .right{display:flex;flex-direction:column;max-height:calc(100vh - 155px)}.section-head{justify-content:space-between}.mapping-controls{padding:10px;border-bottom:1px solid var(--line);display:grid;gap:8px}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}label{display:grid;gap:4px;color:#475569;font-size:12px}select{width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:6px;background:#fff;padding:7px}.progress{font-weight:700}.step{padding:9px 10px;border-radius:7px;background:#eff6ff;color:#1e40af;font-size:16px;font-weight:800}.autosave{min-height:18px;color:var(--muted)}.detection-list{overflow:auto;flex:1;padding:6px;display:grid;align-content:start;gap:4px}
+    .detection{display:grid;grid-template-columns:42px 1fr auto;gap:7px;align-items:center;padding:7px;border:1px solid transparent;border-radius:6px;cursor:pointer}.detection:hover{background:#f8fafc}.detection.selected{border-color:#60a5fa;background:#eff6ff}.index{font-weight:700}.identity{color:#475569}.missing{color:#94a3b8}.statusbar{padding:8px 12px;background:#fff;border-top:1px solid var(--line);color:#475569}.error{color:var(--red)}.success{color:var(--green)}
+    @media(max-width:850px){.workspace{grid-template-columns:1fr}.right{max-height:520px}.stage{min-height:360px}.topbar{align-items:flex-start;flex-direction:column}}
+  </style>
+</head>
+<body>
+  <header class="topbar"><div><h1>第三步 · 手动配对实体棋盘</h1><small>9 张 A4 纸，每张 4 块棋盘</small></div><div class="actions"><a class="button" href="/">← 第一步：棋盘检测</a><a class="button" href="/calibration">第二步：相机标定</a><a class="button" href="/fourth">第四步：联合求位姿</a></div></header>
+  <main>
+    <div class="intro"><strong>给每个检测到的棋盘指定实体编号：</strong>先选 A4 纸，再依次点击纸上编号 1、2、3、4 对应的棋盘区域。同一张纸在其他照片中按相同顺序点击；如果这一轮标错，从 1 重新点击一遍即可覆盖本张照片中这张纸的编号。</div>
+    <section class="workspace">
+      <div class="panel viewer">
+        <div class="viewer-head"><button id="previousImage" title="上一张照片">←</button><select id="imageSelect" aria-label="选择照片"></select><button id="nextImage" title="下一张照片">→</button><span class="muted" id="imageCounter"></span></div>
+        <div class="stage" id="stage"><div class="media" id="media"><img id="photo" alt="当前标注照片"><canvas id="overlay"></canvas></div></div>
+      </div>
+      <aside class="panel right">
+        <div class="section-head"><strong id="photoLabel">正在读取照片…</strong><span id="boxCount" class="muted"></span></div>
+        <div class="mapping-controls">
+          <div class="progress" id="progressText">正在读取对应关系…</div>
+          <label>A4 纸编号<select id="sheetSelect"><option value="">请选择 A4 纸</option></select></label>
+          <div class="step" id="stepText" aria-live="polite">先选择 A4 纸</div>
+          <div class="toolbar"><button id="restartSequence">从 1 重新标注</button><button id="clearSheetAssignments">清除本图这张纸的编号</button></div>
+          <div class="autosave" id="saveState" role="status" aria-live="polite">对应关系自动保存。</div><div class="muted" id="entityCoverage"></div>
+        </div>
+        <div class="detection-list" id="detectionList"><div class="muted">正在读取标注…</div></div>
+      </aside>
+    </section>
+  </main>
+  <script>
+    const $=id=>document.getElementById(id);
+    let images=[],boxes={},assignments={},currentIndex=0,selectedBoard=-1,nextSlot=1,sequenceCount=0,saveTimer=0,resizeObserver=null;
+    const imageName=()=>images[currentIndex]?.name;
+    const boardId=(index,name=imageName())=>name+"::"+(index+1);
+    const currentBoxes=()=>boxes[imageName()]||[];
+    async function request(url,options){const response=await fetch(url,options),data=await response.json();if(!response.ok)throw new Error(data.error||"请求失败");return data;}
+    const entityKey=value=>"S"+value.sheet_id+"-B"+value.slot_id;
+    const entityLabel=value=>value?"纸 "+value.sheet_id+" · 棋盘 "+value.slot_id:"未配对";
+    function updateStep(){
+      const sheet=Number($("sheetSelect").value);
+      $("stepText").textContent=sheet?(sequenceCount===4?"纸 "+sheet+" · 1–4 已完成；再次点击从 1 开始":"纸 "+sheet+" · 下一步点击棋盘 "+nextSlot):"先选择 A4 纸";
+    }
+    function assignDetection(index){
+      const sheet=Number($("sheetSelect").value);
+      if(!sheet){$("saveState").textContent="请先选择 A4 纸编号。";$("saveState").classList.add("error");return;}
+      if(!currentBoxes()[index])return;
+      if(nextSlot===1){
+        const prefix=imageName()+"::";
+        Object.entries(assignments).forEach(([id,value])=>{
+          if(id.startsWith(prefix)&&value.sheet_id===sheet)delete assignments[id];
+        });
+        sequenceCount=0;
+      }
+      const id=boardId(index),slot=nextSlot;
+      assignments[id]={sheet_id:sheet,slot_id:slot};
+      sequenceCount++;
+      selectedBoard=index;
+      nextSlot=slot===4?1:slot+1;
+      $("saveState").classList.remove("error");
+      renderList();draw();updateStep();scheduleSave();updateProgress();
+    }
+    function scheduleSave(){clearTimeout(saveTimer);$("saveState").textContent="有未保存更改…";saveTimer=setTimeout(saveAssignments,300);}
+    async function saveAssignments(){clearTimeout(saveTimer);try{const saved=await request("/api/rig/correspondences",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({assignments})});$("saveState").textContent="已自动保存："+saved.assigned+" 条照片观测。";$("saveState").classList.remove("error");return true;}catch(error){$("saveState").textContent="保存失败："+error.message;$("saveState").classList.add("error");return false;}}
+    function updateProgress(){
+      const ids=Object.keys(assignments),total=Object.values(boxes).reduce((n,list)=>n+list.length,0),entities=new Set(ids.map(id=>entityKey(assignments[id])));
+      $("progressText").textContent=ids.length+" / "+total+" 条观测已配对 · "+entities.size+" / 36 块实体棋盘已找到";
+      const missing=[];for(let s=1;s<=9;s++)for(let b=1;b<=4;b++)if(!entities.has("S"+s+"-B"+b))missing.push("纸"+s+"/棋盘"+b);
+      $("entityCoverage").textContent=missing.length?"尚未找到："+missing.slice(0,10).join("、")+(missing.length>10?"…":"")+"。":"36 个实体编号都已找到；继续配对其他照片里的重复棋盘。";
+    }
+    function setImage(index){if(!images.length)return;currentIndex=(index+images.length)%images.length;nextSlot=1;sequenceCount=0;selectedBoard=-1;$("imageSelect").value=String(currentIndex);const item=images[currentIndex];$("photoLabel").textContent=item.name;$("photoLabel").title=item.name;$("imageCounter").textContent=(currentIndex+1)+" / "+images.length;$("boxCount").textContent=currentBoxes().length+" 块棋盘";$("photo").src=item.url;renderList();draw();updateStep();}
+    function renderList(){const list=currentBoxes();$("detectionList").innerHTML=list.map((box,index)=>{const value=assignments[boardId(index)];return '<div class="detection '+(index===selectedBoard?'selected':'')+'" data-index="'+index+'" title="点击后标记为当前序号 '+nextSlot+'"><span class="index">#'+(index+1)+'</span><span class="identity '+(value?'':'missing')+'">'+entityLabel(value)+'</span><span class="muted">'+(box.corners?.length||0)+' 点</span></div>';}).join("")||'<div class="muted">本图没有已标注的棋盘。</div>';}
+    function resizeMedia(){const img=$("photo"),stage=$("stage"),media=$("media");if(!img.naturalWidth||!stage.clientWidth)return;const scale=Math.min((stage.clientWidth-12)/img.naturalWidth,(stage.clientHeight-12)/img.naturalHeight);media.style.width=Math.max(1,img.naturalWidth*scale)+"px";media.style.height=Math.max(1,img.naturalHeight*scale)+"px";const canvas=$("overlay");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;draw();}
+    function draw(){
+      const img=$("photo"),canvas=$("overlay"),ctx=canvas.getContext("2d");
+      if(!img.naturalWidth||!canvas.width)return;
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      currentBoxes().forEach((box,index)=>{
+        const points=box.points?.map(p=>[p.x*canvas.width,p.y*canvas.height])||[];
+        if(points.length<3)return;
+        const value=assignments[boardId(index)];
+        ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
+        ctx.fillStyle=index===selectedBoard?"#f9731633":value?"#22c55e18":"#38bdf818";
+        ctx.strokeStyle=index===selectedBoard?"#f97316":value?"#16a34a":"#38bdf8";
+        ctx.lineWidth=Math.max(2,canvas.width/1500);ctx.fill();ctx.stroke();
+        const corners=box.corners||[],center=corners.reduce((sum,p)=>[sum[0]+p[0]*canvas.width/(corners.length||1),sum[1]+p[1]*canvas.height/(corners.length||1)],[0,0]);
+        if(value){
+          const fontSize=Math.max(48,canvas.width/28),radius=fontSize*.72;
+          ctx.beginPath();ctx.arc(center[0],center[1],radius,0,Math.PI*2);
+          ctx.fillStyle=index===selectedBoard?"#ea580c":"#15803d";ctx.fill();
+          ctx.lineWidth=Math.max(3,canvas.width/700);ctx.strokeStyle="#ffffff";ctx.stroke();
+          ctx.font="900 "+fontSize+"px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+          ctx.lineWidth=Math.max(3,canvas.width/800);ctx.strokeStyle="#0f172acc";ctx.strokeText(String(value.slot_id),center[0],center[1]);
+          ctx.fillStyle="#fff";ctx.fillText(String(value.slot_id),center[0],center[1]);
+          ctx.font="bold "+Math.max(16,fontSize*.25)+"px sans-serif";ctx.textBaseline="alphabetic";
+          ctx.fillStyle="#0f172a";ctx.fillText("纸 "+value.sheet_id,center[0],center[1]+radius+Math.max(20,fontSize*.32));
+          ctx.textAlign="left";ctx.textBaseline="alphabetic";
+        }else{
+          const label="#"+(index+1);ctx.font="bold "+Math.max(15,canvas.width/100)+"px sans-serif";
+          ctx.lineWidth=4;ctx.strokeStyle="#0f172acc";ctx.strokeText(label,...center);
+          ctx.fillStyle=index===selectedBoard?"#fb923c":"#7dd3fc";ctx.fillText(label,...center);
+        }
+      });
+    }
+    async function init(){
+      for(let i=1;i<=9;i++)$("sheetSelect").add(new Option("纸 "+i,String(i)));
+      try{
+        const [data,saved]=await Promise.all([request("/api/data"),request("/api/rig/correspondences")]);
+        images=data.images||[];boxes=data.boxes||{};assignments=saved.assignments||{};
+        $("imageSelect").innerHTML=images.map((item,index)=>'<option value="'+index+'">'+item.name+"</option>").join("");
+        resizeObserver=new ResizeObserver(resizeMedia);resizeObserver.observe($("stage"));$("photo").addEventListener("load",resizeMedia);
+        if(images.length)setImage(0);else{$("photoLabel").textContent="没有照片";$("detectionList").textContent="请先返回棋盘检测页添加照片和标注。";}
+        updateProgress();
+      }catch(error){$("saveState").textContent="读取失败："+error.message;$("saveState").classList.add("error");}
+    }
+    $("sheetSelect").addEventListener("change",()=>{nextSlot=1;sequenceCount=0;updateStep();renderList();});
+    $("restartSequence").addEventListener("click",()=>{nextSlot=1;sequenceCount=0;updateStep();renderList();$("saveState").textContent="已从棋盘 1 重新开始；下一次点击会覆盖本图这张纸的编号。";$("saveState").classList.remove("error");});
+    $("clearSheetAssignments").addEventListener("click",()=>{
+      const sheet=Number($("sheetSelect").value);
+      if(!sheet){$("saveState").textContent="请先选择 A4 纸编号。";$("saveState").classList.add("error");return;}
+      const prefix=imageName()+"::";let removed=0;
+      Object.entries(assignments).forEach(([id,value])=>{if(id.startsWith(prefix)&&value.sheet_id===sheet){delete assignments[id];removed++;}});
+      nextSlot=1;sequenceCount=0;selectedBoard=-1;renderList();draw();updateStep();updateProgress();
+      $("saveState").classList.remove("error");
+      if(removed)scheduleSave();else $("saveState").textContent="本图还没有纸 "+sheet+" 的已配对编号。";
+    });
+    $("detectionList").addEventListener("click",event=>{const row=event.target.closest("[data-index]");if(row)assignDetection(Number(row.dataset.index));});
+    $("overlay").addEventListener("click",event=>{
+      const rect=event.currentTarget.getBoundingClientRect(),x=(event.clientX-rect.left)/rect.width,y=(event.clientY-rect.top)/rect.height;
+      let best=-1,distance=Infinity;
+      currentBoxes().forEach((box,index)=>{
+        const pts=box.points||[];if(pts.length<3)return;let inside=false;
+        for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+          const a=pts[i],b=pts[j];
+          if(((a.y>y)!==(b.y>y))&&(x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x))inside=!inside;
+        }
+        if(inside){const c=(box.corners||[]).reduce((sum,p)=>[sum[0]+p[0]/(box.corners.length||1),sum[1]+p[1]/(box.corners.length||1)],[0,0]),d=(c[0]-x)**2+(c[1]-y)**2;if(d<distance){best=index;distance=d;}}
+      });
+      if(best>=0)assignDetection(best);
+    });
+    $("imageSelect").addEventListener("change",event=>setImage(Number(event.target.value)));$("previousImage").addEventListener("click",()=>setImage(currentIndex-1));$("nextImage").addEventListener("click",()=>setImage(currentIndex+1));
+    window.addEventListener("resize",resizeMedia);window.addEventListener("keydown",event=>{if(["INPUT","SELECT","BUTTON"].includes(document.activeElement?.tagName))return;if(event.key==="ArrowLeft")setImage(currentIndex-1);if(event.key==="ArrowRight")setImage(currentIndex+1);});init();
+  </script>
+</body>
+</html>

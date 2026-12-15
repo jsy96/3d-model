@@ -56,11 +56,20 @@
     .pager { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 9px; flex:none; }
     .point-detail { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; padding:7px 9px; background:#f8fafc; border-top:1px solid var(--line); flex:none; font-variant-numeric:tabular-nums; }
     .point-detail strong { display:block; font-size:12px; margin-top:3px; }
-    .parameter-body { padding:8px 10px; min-height:0; font-variant-numeric:tabular-nums; }
+    .parameter-body { padding:8px 10px; min-height:0; overflow-y:auto; font-variant-numeric:tabular-nums; }
     .matrix { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; border-left:2px solid #94a3b8; border-right:2px solid #94a3b8; padding:5px 8px; text-align:right; font:12px/1.7 ui-monospace,SFMono-Regular,monospace; }
     .parameters { display:grid; grid-template-columns:repeat(2,1fr); gap:2px 14px; margin-top:8px; }
     .parameter { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:3px 0; font-size:11px; }
     .parameter code { color:var(--muted); }
+    .distortion { margin-top:10px; padding-top:9px; border-top:1px solid var(--line); }
+    .distortion-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px; margin-bottom:5px; }
+    .distortion-map { margin-top:6px; border:1px solid var(--line); border-radius:5px; overflow:hidden; background:#f8fafc; }
+    #distortionCanvas { width:100%; height:auto; touch-action:pan-y; }
+    .distortion-scale { display:flex; align-items:center; gap:6px; margin:6px 0; color:var(--muted); font-size:10px; }
+    .distortion-gradient { flex:1; height:6px; border-radius:3px; background:linear-gradient(to right,hsl(220,75%,48%),hsl(165,75%,48%),hsl(110,75%,48%),hsl(55,75%,48%),hsl(0,75%,48%)); }
+    .distortion-legend { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:10px; color:var(--muted); }
+    .distortion-legend .principal { color:#a21caf; font-weight:650; }
+    .distortion-detail { min-height:57px; margin-top:6px; padding:6px; background:#f8fafc; border-radius:5px; font-size:10px; line-height:1.5; overflow-wrap:anywhere; }
     .validation { margin:7px 0; padding:7px; background:#f8fafc; border-radius:5px; font-size:11px; }
     .hint { font-size:10px; color:var(--muted); line-height:1.45; margin-top:6px; }
     .statusbar { display:flex; align-items:center; gap:10px; min-width:0; padding:5px 12px; border-top:1px solid var(--line); background:white; color:var(--muted); font-size:10px; }
@@ -77,7 +86,7 @@
   </style>
 </head>
 <body>
-  <header class="topbar"><h1>第二步 · 相机标定与误差</h1><div class="actions"><a class="button" href="/">← 棋盘检测</a><a class="button download" href="/api/calibration/export.json" aria-disabled="true">参数 JSON</a><a class="button download" href="/api/calibration/points.csv" aria-disabled="true">逐点 CSV</a><button class="primary" id="runButton" disabled>开始标定</button></div></header>
+  <header class="topbar"><h1>第二步 · 相机标定与误差</h1><div class="actions"><a class="button" href="/">← 第一步：棋盘检测</a><a class="button" href="/rig">第三步：固定棋盘对比 →</a><a class="button download" href="/api/calibration/export.json" aria-disabled="true">参数 JSON</a><a class="button download" href="/api/calibration/points.csv" aria-disabled="true">逐点 CSV</a><button class="primary" id="runButton" disabled>开始标定</button></div></header>
   <main class="layout">
     <section class="panel image-panel">
       <div class="viewer-head">
@@ -108,7 +117,22 @@
         <div class="tab-footer muted">毫米误差是观测角点在该棋盘平面的反投影偏差；X、Y 为棋盘自身的坐标轴。</div>
       </section>
       <section class="tab-panel" id="cameraPanel" role="tabpanel" aria-labelledby="tabCamera" hidden>
-        <div class="parameter-body"><div class="section-head" style="padding:0 0 5px"><h2>内参矩阵 / px</h2><span class="muted" id="sensorSize"></span></div><div id="matrix" class="matrix"></div><div id="parameters" class="parameters"></div><div class="validation" id="globalMetrics"></div><div class="validation" id="validationText"></div><p class="hint">每格 10 mm，每块棋盘独立估计姿态。内参与畸变对应原始传感器坐标，已还原 EXIF 旋转。k 为径向畸变，p 为切向畸变。</p><p class="hint">毫米数值为模型下的平面残差；实际测量精度需独立实测参照验证。</p><p class="hint" id="skipped"></p></div>
+        <div class="parameter-body">
+          <div class="section-head" style="padding:0 0 5px"><h2>内参矩阵 / px</h2><span class="muted" id="sensorSize"></span></div><div id="matrix" class="matrix"></div><div id="parameters" class="parameters"></div>
+          <section class="distortion" aria-labelledby="distortionHeading">
+            <div class="distortion-head"><h2 id="distortionHeading">畸变分布 · 40 × 30</h2><span class="muted" id="distortionStats"></span></div>
+            <div class="empty" id="distortionEmpty">标定完成后显示畸变分布。</div>
+            <div id="distortionContent" hidden>
+              <p class="hint">理想像点 → 畸变后像点 · 原始传感器坐标</p>
+              <div class="distortion-map"><canvas id="distortionCanvas" role="img" aria-label="均匀采样像点的畸变方向、大小与主点位置"></canvas></div>
+              <div class="distortion-scale"><span>0 px</span><div class="distortion-gradient" aria-hidden="true"></div><span id="distortionMax"></span></div>
+              <div class="distortion-legend"><span class="principal" id="distortionPrincipal"></span><span id="distortionCenter"></span><span id="distortionScale"></span></div>
+              <div class="distortion-detail muted" id="distortionDetail"></div>
+              <p class="hint">1,200 个点均匀覆盖图像；颜色与数值为真实位移 / px，箭头长度按统一倍数显示。左上为原点，x 向右、y 向下；方向角从右方顺时针计。</p>
+            </div>
+          </section>
+          <div class="validation" id="globalMetrics"></div><div class="validation" id="validationText"></div><p class="hint">每格 10 mm，每块棋盘独立估计姿态。内参与畸变对应原始传感器坐标，已还原 EXIF 旋转。k 为径向畸变，p 为切向畸变。</p><p class="hint">毫米数值为模型下的平面残差；实际测量精度需独立实测参照验证。</p><p class="hint" id="skipped"></p>
+        </div>
       </section>
     </aside>
   </main>
@@ -118,6 +142,7 @@
     const esc = value => String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
     const fmt = (value,digits=3) => typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : "—";
     let result=null, excluded=new Set(), selectedId=null, selectedImage=null, selectedPoint=-1, running=false, pollTimer=0, photo=null, annotations={}, activeTab="boards", pointPage=0, pageSize=8, geometry=null;
+    let distortionField=null, distortionGeometry=null, distortionIndex=-1;
     const currentBoard = () => result?.per_board.find(board => board.board_id === selectedId);
     const imageBoards = () => (result?.per_board || []).filter(board => board.image === selectedImage).slice().sort((a,b) => a.board_index-b.board_index);
     const imageNames = () => result?.per_image.map(row => row.image) || [];
@@ -185,6 +210,110 @@
       const val=result.validation;
       $("validationText").textContent=["ok","partial"].includes(val.status) ? "按照片留出验证：训练 "+val.train_images+" 张，验证 "+val.test_images.length+" 张；RMS "+fmt(val.pixel_error.rms_px)+" px / "+fmt(val.plane_error.rms_mm)+" mm。" : "留出验证："+(val.reason || val.status);
       $("skipped").textContent=result.skipped.length ? "未参与 "+result.skipped.length+" 块，原因详见导出 JSON。" : "全部有效棋盘均参与。";
+      renderDistortion();
+    }
+    function distortPixel(u,v,intrinsics,coefficients) {
+      const {fx,fy,cx,cy}=intrinsics, {k1,k2,p1,p2,k3}=coefficients;
+      const x=(u-cx)/fx, y=(v-cy)/fy, r2=x*x+y*y;
+      // Brown-Conrady forward displacement: ideal pixel -> distorted pixel.
+      const radialDelta=k1*r2+k2*r2*r2+k3*r2*r2*r2;
+      const dx=fx*(x*radialDelta+2*p1*x*y+p2*(r2+2*x*x));
+      const dy=fy*(y*radialDelta+p1*(r2+2*y*y)+2*p2*x*y);
+      return {u,v,dx,dy,distortedU:u+dx,distortedV:v+dy,magnitude:Math.hypot(dx,dy)};
+    }
+    function makeDistortionField(calibration) {
+      const [width,height]=calibration.image_size_px, {fx,fy,cx,cy}=calibration.intrinsics_px;
+      const coefficients=Object.fromEntries(calibration.distortion_order.map((key,i)=>[key,calibration.distortion_coefficients[i]]));
+      if(![width,height,fx,fy,cx,cy,...["k1","k2","p1","p2","k3"].map(key=>coefficients[key])].every(Number.isFinite) || width<=1 || height<=1 || fx<=0 || fy<=0) return null;
+      const columns=40, rows=30, samples=[];
+      let maximum=0, total=0;
+      for(let row=0;row<rows;row++) for(let column=0;column<columns;column++) {
+        const point=distortPixel(column*(width-1)/(columns-1),row*(height-1)/(rows-1),{fx,fy,cx,cy},coefficients);
+        if(![point.dx,point.dy,point.magnitude,point.distortedU,point.distortedV].every(Number.isFinite)) return null;
+        samples.push(point); maximum=Math.max(maximum,point.magnitude); total+=point.magnitude;
+      }
+      return {width,height,cx,cy,columns,rows,samples,maximum,mean:total/samples.length};
+    }
+    function distortionNumber(value) {
+      return value!==0 && Math.abs(value)<.001 || Math.abs(value)>=1e6 ? value.toExponential(2) : fmt(value,3);
+    }
+    function renderDistortion() {
+      distortionField=makeDistortionField(result); distortionGeometry=null; distortionIndex=-1;
+      $("distortionContent").hidden=!distortionField; $("distortionEmpty").hidden=!!distortionField;
+      if(!distortionField) {$("distortionEmpty").textContent="无法绘图：请检查图像尺寸、焦距和五项畸变系数。";$("distortionStats").textContent="";return;}
+      const {width,height,cx,cy,maximum,mean}=distortionField;
+      $("distortionStats").textContent="最大 "+distortionNumber(maximum)+" · 均值 "+distortionNumber(mean)+" px";
+      $("distortionMax").textContent=distortionNumber(maximum)+" px";
+      const principalInside=cx>=0 && cx<=width-1 && cy>=0 && cy<=height-1;
+      $("distortionPrincipal").textContent="⊕ 主点 ("+fmt(cx,2)+", "+fmt(cy,2)+")"+(principalInside?"":" · 图像外");
+      $("distortionCenter").textContent="◇ 中心 ("+fmt((width-1)/2,1)+", "+fmt((height-1)/2,1)+")";
+      $("distortionCanvas").setAttribute("aria-label","40 列 30 行、共 1200 个均匀像点的畸变分布；最大位移 "+distortionNumber(maximum)+" px；主点 ("+fmt(cx,2)+", "+fmt(cy,2)+")");
+      showDistortionPoint(-1); drawDistortion();
+    }
+    function showDistortionPoint(index) {
+      distortionIndex=index;
+      const point=distortionField?.samples[index];
+      if(!point) {$("distortionDetail").textContent="悬停或点击采样点，查看位置、Δx、Δy、总位移和方向。";return;}
+      const direction=point.magnitude===0 ? "—（零位移）" : fmt((Math.atan2(point.dy,point.dx)*180/Math.PI+360)%360,1)+"°";
+      $("distortionDetail").innerHTML="理想 ("+fmt(point.u,2)+", "+fmt(point.v,2)+") → 畸变 ("+fmt(point.distortedU,2)+", "+fmt(point.distortedV,2)+") px<br>Δx "+distortionNumber(point.dx)+" · Δy "+distortionNumber(point.dy)+" px<br>总位移 "+distortionNumber(point.magnitude)+" px · 方向 "+direction;
+    }
+    function drawDistortion() {
+      if(activeTab!=="camera" || !distortionField) return;
+      const canvas=$("distortionCanvas"), available=canvas.parentElement.clientWidth;
+      if(available<100) return;
+      const {width,height,cx,cy,columns,rows,samples,maximum}=distortionField;
+      const left=36, top=24, right=22, bottom=28, plotWidth=available-left-right;
+      const scale=plotWidth/(width-1), plotHeight=(height-1)*scale;
+      const canvasHeight=Math.ceil(top+plotHeight+bottom), ratio=window.devicePixelRatio || 1;
+      canvas.style.width=available+"px"; canvas.style.height=canvasHeight+"px";
+      canvas.width=Math.round(available*ratio); canvas.height=Math.round(canvasHeight*ratio);
+      const ctx=canvas.getContext("2d"); ctx.setTransform(ratio,0,0,ratio,0,0);
+      ctx.fillStyle="#f8fafc"; ctx.fillRect(0,0,available,canvasHeight);
+      ctx.fillStyle="#fff"; ctx.fillRect(left,top,plotWidth,plotHeight);
+      ctx.font="9px sans-serif"; ctx.strokeStyle="#e2e8f0"; ctx.lineWidth=.7;
+      for(let step=0;step<=4;step++) {
+        const x=left+plotWidth*step/4, y=top+plotHeight*step/4;
+        ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+plotHeight);ctx.moveTo(left,y);ctx.lineTo(left+plotWidth,y);ctx.stroke();
+      }
+      // One factor for every vector preserves relative magnitude and direction.
+      const longest=Math.min(14,1.8*Math.min(plotWidth/(columns-1),plotHeight/(rows-1)));
+      const factor=maximum>0 ? longest/(maximum*scale) : 1;
+      $("distortionScale").textContent="箭头 ×"+distortionNumber(factor);
+      distortionGeometry={left,top,plotWidth,plotHeight,available,canvasHeight};
+      samples.forEach((point,index)=>{
+        const x=left+point.u*scale, y=top+point.v*scale;
+        // Normalizing first also keeps drawing finite for extreme coefficients.
+        const dx=maximum>0 ? point.dx/maximum*longest : 0, dy=maximum>0 ? point.dy/maximum*longest : 0;
+        const length=Math.hypot(dx,dy), endX=x+dx, endY=y+dy;
+        ctx.strokeStyle=ctx.fillStyle="hsl("+(220*(1-(maximum>0 ? point.magnitude/maximum : 0)))+",75%,48%)";
+        ctx.lineWidth=.85;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(endX,endY);ctx.stroke();
+        ctx.beginPath();ctx.arc(x,y,.85,0,Math.PI*2);ctx.fill();
+        if(length>1.5) {
+          const angle=Math.atan2(dy,dx), head=Math.min(3,length*.45);
+          ctx.beginPath();ctx.moveTo(endX-head*Math.cos(angle-.5),endY-head*Math.sin(angle-.5));ctx.lineTo(endX,endY);ctx.lineTo(endX-head*Math.cos(angle+.5),endY-head*Math.sin(angle+.5));ctx.stroke();
+        }
+        if(index===distortionIndex) {ctx.strokeStyle="#0f172a";ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.stroke();}
+      });
+      ctx.strokeStyle="#94a3b8"; ctx.lineWidth=.8; ctx.strokeRect(left,top,plotWidth,plotHeight);
+      ctx.fillStyle="#64748b"; ctx.textAlign="left"; ctx.fillText("0",left,top-7);
+      ctx.textAlign="right";ctx.fillText((width-1)+" · x / px",left+plotWidth,top-7);
+      ctx.fillText(String(height-1),left-5,top+plotHeight+3);
+      ctx.textAlign="left";ctx.fillText("y ↓ / px",left,top+plotHeight+18);
+      const centerX=left+plotWidth/2, centerY=top+plotHeight/2;
+      ctx.strokeStyle="#475569";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(centerX,centerY-4);ctx.lineTo(centerX+4,centerY);ctx.lineTo(centerX,centerY+4);ctx.lineTo(centerX-4,centerY);ctx.closePath();ctx.stroke();
+      if(cx>=0 && cx<=width-1 && cy>=0 && cy<=height-1) {
+        const x=left+cx*scale,y=top+cy*scale;
+        ctx.strokeStyle="#fff";ctx.lineWidth=4;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.stroke();
+        ctx.strokeStyle="#a21caf";ctx.lineWidth=1.7;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.moveTo(x-8,y);ctx.lineTo(x+8,y);ctx.moveTo(x,y-8);ctx.lineTo(x,y+8);ctx.stroke();
+      }
+    }
+    function inspectDistortion(event) {
+      if(!distortionGeometry || !distortionField) return;
+      const rect=$("distortionCanvas").getBoundingClientRect(), {left,top,plotWidth,plotHeight,available,canvasHeight}=distortionGeometry;
+      const x=(event.clientX-rect.left)*available/rect.width-left, y=(event.clientY-rect.top)*canvasHeight/rect.height-top;
+      const {columns,rows}=distortionField;
+      const index=x>=0 && x<=plotWidth && y>=0 && y<=plotHeight ? Math.round(y/plotHeight*(rows-1))*columns+Math.round(x/plotWidth*(columns-1)) : -1;
+      if(index!==distortionIndex) {showDistortionPoint(index);drawDistortion();}
     }
     function loadPhoto() {
       if(!selectedImage) return;
@@ -255,6 +384,7 @@
         const available=$("pointContent").clientHeight, nextSize=Math.max(1,Math.min(12,Math.floor((available-27)/26)));
         if(nextSize!==pageSize) {pageSize=nextSize;renderPoints();}
       }
+      if(activeTab==="camera") drawDistortion();
       drawOverlay();
     }
     $("overlay").addEventListener("click",event=>{
@@ -280,6 +410,9 @@
     $("previousPoints").addEventListener("click",()=>{pointPage--;renderPoints();}); $("nextPoints").addEventListener("click",()=>{pointPage++;renderPoints();});
     $("pointSort").addEventListener("change",()=>{pointPage=0;renderPoints();}); $("sort").addEventListener("change",()=>{renderBoards();fitContent();});
     $("viewMode").addEventListener("change",drawOverlay); $("arrowScale").addEventListener("change",drawOverlay);
+    $("distortionCanvas").addEventListener("pointermove",inspectDistortion);
+    $("distortionCanvas").addEventListener("click",inspectDistortion);
+    $("distortionCanvas").addEventListener("pointerleave",()=>{showDistortionPoint(-1);drawDistortion();});
     $("resetButton").addEventListener("click",()=>{excluded.clear();renderBoards();fitContent();});
     window.addEventListener("resize",fitContent);
     window.addEventListener("keydown",event=>{if(["INPUT","TEXTAREA","SELECT","BUTTON"].includes(document.activeElement?.tagName)) return;if(event.key==="ArrowLeft")movePhoto(-1);if(event.key==="ArrowRight")movePhoto(1);});

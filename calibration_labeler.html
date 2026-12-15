@@ -74,6 +74,8 @@
       <input id="uploadInput" type="file" accept="image/*" multiple hidden>
       <button class="secondary" id="exportButton" type="button">导出框选 JSON</button>
       <a class="primary" id="calibrationLink" href="/calibration">第二步：相机标定 →</a>
+      <a class="secondary" id="rigLink" href="/rig">第三步：固定棋盘对比 →</a>
+      <a class="secondary" href="/fourth">第四步：联合求位姿 →</a>
     </div>
   </header>
   <main class="layout">
@@ -686,6 +688,18 @@
         window.location.href = "/calibration";
       } catch (_) {
         showToast("保存未完成，请稍后重试。", true);
+      }
+    });
+
+    $("rigLink").addEventListener("click", async (event) => {
+      event.preventDefault();
+      if (busy()) { showToast("请等待当前检测或贴合完成。", true); return; }
+      clearTimeout(state.saveTimer);
+      try {
+        await Promise.all(Array.from(state.dirtyNames).map((name) => saveBoxes(name)));
+        window.location.href = "/rig";
+      } catch (_) {
+        showToast("标注尚未保存，页面跳转已暂停；请确认本机网页服务正常后重试。", true);
       }
     });
 
